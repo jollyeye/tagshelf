@@ -731,3 +731,4 @@ body:has(#player) #toast { bottom: 120px; pointer-events: none; }
 .tagpage.collapsed > .phero .ctbig svg { width: 20px; height: 20px; }
 .tagpage.collapsed > .phero .chips { display: none; }
 .tagpage.collapsed > .phero .pacts .btn { padding-top: 4px; padding-bottom: 4px; }
+.pfbar .csort { margin: 0; }

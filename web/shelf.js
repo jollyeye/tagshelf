@@ -246,13 +246,13 @@ function renderShelf() {
   search.addEventListener('input', debounce(() => { SH.q = search.value; const b = $('#shelf .sbody'); const nb = SH.view === 'tag' ? null : (SH.view === 'cat' ? categoryEl() : homeEl()); if (b && nb) b.replaceChildren(nb); }, 150));
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; SH.q = ''; search.dispatchEvent(new Event('input')); } e.stopPropagation(); });
   const back = (cls) => h('button', { class: 'ibtn ' + cls, title: 'Back (Alt+←)', disabled: !SH.hist.length, onclick: shelfBack }, icon('back', 18));
-  const paged = (SH.view === 'tag' && SH.page) || SH.view === 'type' || (SH.view === 'item' && SH.idata);
+  const paged = (SH.view === 'tag' && SH.page) || SH.view === 'type' || (SH.view === 'item' && SH.idata) || (SH.view === 'cat' && SH.home);
   // pages with a banner: the banner is the header (back button in its corner); it folds into a slim bar
   // when the files scroll. Home and categories: back and "Find a tag" in a bar above the cards.
   const hero = paged && body.querySelector && body.querySelector('.phero');
   if (hero) {
     hero.prepend(back('hback'));
-    const key = SH.view + ':' + (SH.tag || '') + ':' + (SH.ctype || '') + ':' + (SH.item || '');
+    const key = SH.view + ':' + (SH.view === 'cat' ? SH.cat : '') + ':' + (SH.tag || '') + ':' + (SH.ctype || '') + ':' + (SH.item || '');
     if (SH.foldKey !== key) { SH.foldKey = key; SH.folded = false; }
     if (SH.folded) body.classList.add('collapsed', 'notrans');
     const sc = body.querySelector('.pscroll');
@@ -389,18 +389,27 @@ function categoryEl() {
   const shown = sortCards(tags.filter(matchQ));
   const sortBtn = (v, l) => h('button', { class: 'tmb' + (S.catSort === v ? ' on' : ''), onclick: () => { if (S.catSort === v) S.catDesc = !S.catDesc; else { S.catSort = v; S.catDesc = v !== 'name'; } saveSettingsSoon(); redrawPage(); } },
     l, S.catSort === v ? icon(S.catDesc ? 'down' : 'up', 13) : null);
-  const sortBar = tags.length > 1 ? h('div', { class: 'csort' }, h('span', { class: 'muted' }, 'Sort'),
-    h('div', { class: 'tmode' }, sortBtn('name', 'Name'), sortBtn('recent', 'Recently tagged'), sortBtn('count', 'Most files'))) : null;
-  return h('div', { class: 'spad' },
-    h('div', { class: 'shead' }, h('span', { class: 'cdot', style: { background: c ? c.color : '#9aa5b8' } }), h('h2', {}, c ? c.name : 'Uncategorized'),
-      h('em', {}, `${tags.length} tag${tags.length === 1 ? '' : 's'}` + (c ? ` · ${PRESET_NAMES[c.preset] || 'Banner'} layout` : '')),
-      c ? h('span', { class: 'sacts' },
-        h('button', { class: 'btn small', onclick: () => categoryLayout(c) }, icon('grid', 14), 'Layout'),
-        h('button', { class: 'btn small', onclick: () => addTagsToCategory(c) }, icon('plus', 14), 'Add tags'),
-        h('button', { class: 'ibtn', title: 'More', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); categoryMenu(r.left, r.bottom + 4, c); } }, icon('more', 16))) : null),
-    sortBar,
-    shown.length ? h('div', { class: 'sgrid ' + shape }, shown.map((t) => cardEl(t, shape)))
-      : h('p', { class: 'none' }, tags.length ? 'No tag matches.' : (c ? 'No tags here yet. Use “Add tags”, or right-click any tag.' : 'Every tag has a category.')));
+  // like a Content page: the category is the banner (folds when scrolling), Find a tag and the order
+  // in a bar that stays, the cards scroll
+  const color = c ? c.color : '#9aa5b8';
+  const hero = h('div', { class: 'phero plain ctypehero cathero', style: { '--ct': color } }, h('div', { class: 'pinfo' },
+    h('div', { class: 'ctbig' }, icon('tag', 28)),
+    h('div', { class: 'pname' }, h('h1', {}, c ? c.name : 'Uncategorized'),
+      h('div', { class: 'pstats' }, `${tags.length} tag${tags.length === 1 ? '' : 's'}` + (c ? ` · ${PRESET_NAMES[c.preset] || 'Banner'} layout` : ''))),
+    c ? h('div', { class: 'pacts' },
+      h('button', { class: 'btn', onclick: () => categoryLayout(c) }, icon('grid', 14), 'Layout'),
+      h('button', { class: 'btn', onclick: () => addTagsToCategory(c) }, icon('plus', 14), 'Add tags'),
+      h('button', { class: 'ibtn', title: 'More', onclick: (e) => { const r = e.currentTarget.getBoundingClientRect(); categoryMenu(r.left, r.bottom + 4, c); } }, icon('more', 16))) : null));
+  const q = h('input', { class: 'txt small pfq', type: 'search', placeholder: 'Find a tag…', value: SH.q, spellcheck: 'false', dataset: { focus: 'catq' } });
+  q.addEventListener('input', debounce(() => { SH.q = q.value; redrawPage(); }, 150));
+  q.addEventListener('keydown', (e) => { if (e.key === 'Escape' && q.value) { q.value = ''; SH.q = ''; redrawPage(); } e.stopPropagation(); });
+  const fixed = h('div', { class: 'pfbar' },
+    h('div', { class: 'pfsearch' }, icon('search', 15), q),
+    tags.length > 1 ? h('div', { class: 'pfsort csort' }, h('span', { class: 'muted' }, 'Sort'),
+      h('div', { class: 'tmode' }, sortBtn('name', 'Name'), sortBtn('recent', 'Recently tagged'), sortBtn('count', 'Most files'))) : null);
+  const scrolling = shown.length ? h('div', { class: 'sgrid ' + shape }, shown.map((t) => cardEl(t, shape)))
+    : h('p', { class: 'none' }, tags.length ? 'No tag matches.' : (c ? 'No tags here yet. Use “Add tags”, or right-click any tag.' : 'Every tag has a category.'));
+  return typedPage(hero, null, fixed, scrolling);
 }
 
 function addTagsToCategory(c) {
