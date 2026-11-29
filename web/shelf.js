@@ -245,12 +245,34 @@ function renderShelf() {
   const search = h('input', { class: 'txt ssearch', type: 'search', placeholder: 'Find a tag…', value: SH.q, spellcheck: 'false', dataset: { focus: 'ssearch' } });
   search.addEventListener('input', debounce(() => { SH.q = search.value; const b = $('#shelf .sbody'); const nb = SH.view === 'tag' ? null : (SH.view === 'cat' ? categoryEl() : homeEl()); if (b && nb) b.replaceChildren(nb); }, 150));
   search.addEventListener('keydown', (e) => { if (e.key === 'Escape') { search.value = ''; SH.q = ''; search.dispatchEvent(new Event('input')); } e.stopPropagation(); });
+  const back = (cls) => h('button', { class: 'ibtn ' + cls, title: 'Back (Alt+←)', disabled: !SH.hist.length, onclick: shelfBack }, icon('back', 18));
+  const paged = (SH.view === 'tag' && SH.page) || SH.view === 'type' || (SH.view === 'item' && SH.idata);
+  // pages with a banner: the banner is the header (back button in its corner); it folds into a slim bar
+  // when the files scroll. Home and categories: back and "Find a tag" in a bar above the cards.
+  const hero = paged && body.querySelector && body.querySelector('.phero');
+  if (hero) {
+    hero.prepend(back('hback'));
+    const key = SH.view + ':' + (SH.tag || '') + ':' + (SH.ctype || '') + ':' + (SH.item || '');
+    if (SH.foldKey !== key) { SH.foldKey = key; SH.folded = false; }
+    if (SH.folded) body.classList.add('collapsed', 'notrans');
+    const sc = body.querySelector('.pscroll');
+    if (sc) sc.addEventListener('scroll', () => heroFold(body, hero, sc), { passive: true });
+    requestAnimationFrame(() => body.classList.remove('notrans'));
+  }
   root.replaceChildren(
-    h('header', { class: 'stop' },
-      h('button', { class: 'ibtn', title: 'Back (Alt+←)', disabled: !SH.hist.length, onclick: shelfBack }, icon('back', 18)),
-      h('b', { class: 'stitle' }, title),
-      SH.view === 'home' || SH.view === 'cat' ? search : null),
-    h('div', { class: 'sbody' + ((SH.view === 'tag' && SH.page) || SH.view === 'type' || SH.view === 'item' ? ' tagview' : ''), tabindex: '-1' }, body));
+    h('div', { class: 'sbody' + (paged ? ' tagview' : ''), tabindex: '-1', title: '' },
+      paged ? body : h('div', {}, h('div', { class: 'sbar' }, back('sback'), search), body)));
+}
+
+// fold the banner into a slim bar while the files below are scrolled (and only when there is enough
+// to scroll, so it can't flip back and forth)
+function heroFold(page, hero, sc) {
+  const folded = page.classList.contains('collapsed');
+  if (!folded && sc.scrollTop > 60 && sc.scrollHeight - sc.clientHeight > 140 + Math.max(0, hero.offsetHeight - 56)) {
+    page.classList.add('collapsed'); SH.folded = true;
+  } else if (folded && sc.scrollTop < 4) {
+    page.classList.remove('collapsed'); SH.folded = false;
+  }
 }
 
 // ---------------------------------------------------------------- chosen icons and banners

@@ -43,6 +43,7 @@ fn show_main(app: &AppHandle, url: &str) {
         .title("TagShelf")
         .inner_size(1500.0, 920.0)
         .min_inner_size(900.0, 560.0)
+        .disable_drag_drop_handler() // the page does its own drag and drop (files onto folders)
         .build();
 }
 
@@ -59,6 +60,7 @@ fn show_popup(app: &AppHandle, url: &str) {
         .inner_size(640.0, 860.0)
         .min_inner_size(480.0, 560.0)
         .focused(true)
+        .disable_drag_drop_handler()
         .build();
 }
 

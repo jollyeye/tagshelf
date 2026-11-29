@@ -63,7 +63,8 @@ function onKey(e) {
 function initGutters() {
   const mk = (which) => {
     const g = h('div', { class: 'gutter ' + which, title: 'Drag to resize' });
-    const place = () => { if (which === 'nav') g.style.left = S.navw - 3 + 'px'; else g.style.right = S.sidew - 3 + 'px'; };
+    // the edges sit on the panels' side, clear of the file list's scrollbar
+    const place = () => { if (which === 'nav') g.style.left = S.navw - 2 + 'px'; else g.style.right = S.sidew - 7 + 'px'; };
     g.addEventListener('mousedown', (ev) => {
       ev.preventDefault();
       const move = (e) => {
