@@ -1,3 +1,16 @@
-Build for Windows (needs Go 1.24, nothing else):
-  CGO_ENABLED=0 GOOS=windows GOARCH=amd64 go build -trimpath -ldflags "-s -w -H=windowsgui" -o TagShelf.exe .
-The web UI in web/ is embedded into the executable. No third-party packages are used.
+Build TagShelf (Windows)
+========================
+The Windows build runs on GitHub: every push to main that touches rust/ or web/ starts the
+"Rust build" workflow (.github/workflows/rust.yml). Download TagShelf-rust-windows-x64.zip from
+the run's page under Actions.
+
+Build it yourself on Windows (needs Rust from https://rustup.rs and the WebView2 runtime,
+which Windows 10/11 already have):
+  cd rust\src-tauri
+  cargo build --release
+  -> rust\src-tauri\target\release\tagshelf.exe
+
+The web interface in web/ is built into the program (rust/core/build.rs embeds it).
+
+Without Windows (developers): rust/core builds a plain test server on Linux:
+  cd rust/core && cargo build --release      -> target/release/tagshelf-server

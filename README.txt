@@ -1,9 +1,10 @@
-TagShelf 2.0 - a file browser where every file can have as many tags as you like
-================================================================================
+TagShelf - a file browser where every file can have as many tags as you like
+============================================================================
 
 START:  unzip anywhere, double-click TagShelf.exe (no install). It opens in its own window
-        using Microsoft Edge or Chrome, which Windows already has.
+        (Windows' built-in WebView2 draws it).
         Windows SmartScreen may warn about an unsigned app: "More info" -> "Run anyway".
+        Top left switches between Files (the file browser) and Shelf (the media center).
 
 THE WINDOW
   Left    folder tree: Quick access, your drives, every folder. Right-click a folder to pin it.
@@ -19,6 +20,17 @@ FOLDER PREVIEWS  Folders show the pictures and videos inside them (a mosaic of u
   for that folder. Right-click any picture > "Use as folder preview" sets it for the folder it is in.
   Settings > "Folder previews": Mosaic / One picture / Off. Video previews are still frames that TagShelf makes
   the first time you see them (kept in the thumbs folder). Only the files directly inside a folder are used.
+
+SHELF (media center)
+  Your tags as pages: put tags in categories (each with a layout), open a tag to see everything with it
+  in tabs (All, Pictures, Videos, your category tabs, and Scenes/Stories/Series/Games automatically),
+  with search, tag filter, order, Grid/Rows/Masonry layout and size. Right-click a tag for its picture,
+  icon and banner.
+
+CONTENT TYPES  Every picture or video is a Panel. Mark folders or files as Scene, Story, Series or Game
+  (right panel "Content", or right-click > Content type). Scenes and stories play as one slideshow with a
+  progress bar for the whole thing (hover it for a filmstrip). Series folders with the same name on
+  different drives are one series. Games start their program (you pick when it is unclear).
 
 TAGS FOLLOW YOUR FILES when you rename, move or copy them inside TagShelf. If you move files
 outside TagShelf, open the new folder: TagShelf recognises them (same name, size and date) and
@@ -52,6 +64,5 @@ EXTRAS: undo (Ctrl+Z) for rename/move/tag changes - find duplicate files - batch
   tag manager (rename, merge, colour) - Recycle Bin for deletes - missing-file cleanup.
 
 YOUR DATA   %AppData%\TagShelf   (library.json = tags, ratings, settings; thumbs\ = preview cache).
-  Back up library.json to back up your tags. A copy of the old version-1 library was saved as
-  library.v1.backup.json when you first started 2.0. To keep everything next to the exe instead,
+  Back up library.json to back up your tags. To keep everything next to the exe instead,
   start it with:  TagShelf.exe --data "D:\path\to\folder"
