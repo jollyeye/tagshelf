@@ -737,6 +737,7 @@ body:has(#player) #toast { bottom: 120px; pointer-events: none; }
 .rnew .txt { flex: 1; }
 .rules { display: flex; flex-direction: column; gap: 6px; max-height: 55vh; overflow: auto; }
 .rule { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--elev); font-size: 13px; }
-.rule .radd { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.rule .radd .txt { width: 110px; }
+.rule .rgrp { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.rule .rgrp .txt { width: 110px; }
+.rule .rjoin { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
 .rule .sp { flex: 1; }

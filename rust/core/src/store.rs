@@ -17,6 +17,22 @@ where
 {
     Ok(Option::<T>::deserialize(d)?.unwrap_or_default())
 }
+/// A list, also accepting a single string (rules from before "any of" existed).
+fn one_or_many<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum M {
+        One(String),
+        Many(Vec<String>),
+        Nothing(()),
+    }
+    Ok(match M::deserialize(d)? {
+        M::One(s) => vec![s],
+        M::Many(v) => v,
+        M::Nothing(()) => vec![],
+    })
+}
+
 fn is_zero(n: &i64) -> bool {
     *n == 0
 }
@@ -154,7 +170,9 @@ pub struct Cover {
 
 #[derive(Serialize, Deserialize, Clone, Default, Debug, PartialEq)]
 pub struct TagRule {
-    pub when: String,
+    /// any of these tags (OR) - older libraries stored a single tag
+    #[serde(deserialize_with = "one_or_many")]
+    pub when: Vec<String>,
     #[serde(default)]
     pub add: Vec<String>,
 }
@@ -257,7 +275,7 @@ impl LibData {
         let mut i = 0;
         while i < out.len() && out.len() < 200 {
             let cur = lower(&out[i]);
-            let extra: Vec<String> = self.rules.iter().filter(|r| lower(&r.when) == cur).flat_map(|r| r.add.clone()).collect();
+            let extra: Vec<String> = self.rules.iter().filter(|r| r.when.iter().any(|w| lower(w) == cur)).flat_map(|r| r.add.clone()).collect();
             for e in extra {
                 let c = self.canon(&e);
                 if !c.is_empty() && !out.iter().any(|x| lower(x) == lower(&c)) {
@@ -778,19 +796,19 @@ impl Library {
             }
         }
         for r in d.rules.iter_mut() {
-            if r.when == src {
-                r.when = dst.clone();
-            }
-            for t in r.add.iter_mut() {
-                if *t == src {
-                    *t = dst.clone();
+            for list in [&mut r.when, &mut r.add] {
+                for t in list.iter_mut() {
+                    if *t == src {
+                        *t = dst.clone();
+                    }
                 }
+                let mut seen = std::collections::HashSet::new();
+                list.retain(|x| seen.insert(x.clone()));
             }
-            let mut seen = std::collections::HashSet::new();
             let w = r.when.clone();
-            r.add.retain(|x| *x != w && seen.insert(x.clone()));
+            r.add.retain(|x| !w.contains(x));
         }
-        d.rules.retain(|r| !r.add.is_empty());
+        d.rules.retain(|r| !r.add.is_empty() && !r.when.is_empty());
         let info = d.tags.remove(&src);
         d.tag_idx.remove(&lower(&src));
         if !merge {
@@ -831,11 +849,11 @@ impl Library {
         });
         d.tags.remove(&c);
         d.tag_idx.remove(&lower(&c));
-        d.rules.retain(|r| r.when != c);
         for r in d.rules.iter_mut() {
+            r.when.retain(|t| *t != c);
             r.add.retain(|t| *t != c);
         }
-        d.rules.retain(|r| !r.add.is_empty());
+        d.rules.retain(|r| !r.add.is_empty() && !r.when.is_empty());
         self.touch(&mut d);
     }
 
@@ -849,45 +867,43 @@ impl Library {
     pub fn set_rules(&'static self, rules: Vec<TagRule>) -> Vec<TagRule> {
         let mut d = self.w();
         let mut out: Vec<TagRule> = vec![];
-        for r in rules {
-            let when = d.canon(&r.when);
-            if when.is_empty() {
-                continue;
-            }
-            let mut add: Vec<String> = vec![];
-            for a in r.add {
+        let clean = |d: &mut LibData, list: Vec<String>| -> Vec<String> {
+            let mut v: Vec<String> = vec![];
+            for a in list {
                 let c = d.canon(&a);
-                if !c.is_empty() && lower(&c) != lower(&when) && !add.iter().any(|x| lower(x) == lower(&c)) {
-                    add.push(c);
+                if !c.is_empty() && !v.iter().any(|x| lower(x) == lower(&c)) {
+                    v.push(c);
                 }
             }
-            if add.is_empty() {
+            v
+        };
+        for r in rules {
+            let when = clean(&mut d, r.when);
+            let add: Vec<String> = clean(&mut d, r.add).into_iter().filter(|a| !when.iter().any(|w| lower(w) == lower(a))).collect();
+            if when.is_empty() || add.is_empty() {
                 continue;
             }
-            // one rule per tag
-            if let Some(o) = out.iter_mut().find(|o| lower(&o.when) == lower(&when)) {
-                for a in add {
-                    if !o.add.contains(&a) {
-                        o.add.push(a);
-                    }
-                }
-            } else {
-                out.push(TagRule { when, add });
-            }
+            out.push(TagRule { when, add });
         }
         d.rules = out.clone();
         self.touch(&mut d);
         out
     }
 
-    /// Applies a rule to what already has its tag. Returns how many items got new tags.
-    pub fn apply_rule(&'static self, when: &str) -> usize {
+    /// How many items have any of the rule's first tags (for "Apply to N tagged").
+    pub fn rule_counts(&self) -> Vec<i64> {
+        let d = self.r();
+        d.rules.iter().map(|r| d.files.values().filter(|f| f.tags.iter().any(|t| r.when.contains(t))).count() as i64).collect()
+    }
+
+    /// Applies rule number `i` to what already has one of its first tags. Returns how many items changed.
+    pub fn apply_rule(&'static self, i: usize) -> usize {
         let mut d = self.w();
-        let Some(w) = d.tag_idx.get(&lower(&clean_tag(when))).cloned() else { return 0 };
-        let want = d.with_rule_tags(vec![w.clone()]);
+        let Some(rule) = d.rules.get(i).cloned() else { return 0 };
+        let want = d.with_rule_tags(rule.add.clone());
         let mut n = 0;
         for f in d.files.values_mut() {
-            if !f.tags.contains(&w) {
+            if !f.tags.iter().any(|t| rule.when.contains(t)) {
                 continue;
             }
             let before = f.tags.len();

@@ -393,17 +393,17 @@ function openBackgroundAsk() {
 }
 
 // ---------------------------------------------------------------- tag rules
-// "When tiger is added, also add animals". Rules chain (tiger -> cat -> animals); removing a tag
-// never removes others.
+// "When tiger OR monkey is added, also add Animals AND Nature". Rules chain (tiger -> cat -> animals);
+// removing a tag never removes others.
 async function openTagRules() {
-  let rules = [];
-  try { rules = (await api('/api/rules')).rules || []; } catch (e) { fail(e); return; }
+  let rules = [], counts = [];
+  try { const r = await api('/api/rules'); rules = r.rules || []; counts = r.counts || []; } catch (e) { fail(e); return; }
   const dlId = 'rules-tags';
   const dl = h('datalist', { id: dlId }, S.tags.map((t) => h('option', { value: t.name })));
   const list = h('div', { class: 'rules' });
-  const count = (name) => { const t = S.tags.find((x) => x.name.toLowerCase() === name.toLowerCase()); return t ? t.count : 0; };
+  const split = (v) => v.split(',').map((x) => x.trim()).filter(Boolean);
   const save = async (next) => {
-    try { rules = (await api('/api/rules/set', { Rules: next })).rules || []; } catch (e) { fail(e); }
+    try { const r = await api('/api/rules/set', { Rules: next }); rules = r.rules || []; counts = r.counts || []; } catch (e) { fail(e); }
     await loadState().catch(() => {}); // new tag names appear everywhere
     draw();
   };
@@ -411,39 +411,46 @@ async function openTagRules() {
     onx ? h('button', { class: 'chip-x', title: 'Remove', onclick: onx }, '×') : null);
   const tagInput = (ph, onEnter) => {
     const i = h('input', { class: 'txt small', type: 'text', list: dlId, placeholder: ph, spellcheck: 'false' });
-    i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && i.value.trim()) { e.preventDefault(); onEnter(i.value.trim()); } });
+    i.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' && i.value.trim()) { e.preventDefault(); onEnter(split(i.value)); } });
     return i;
+  };
+  // chips joined by "or" / "and", each removable, plus a box to add more
+  const group = (r, i, key, word, ph) => {
+    const kids = [];
+    r[key].forEach((t, k) => {
+      if (k) kids.push(h('span', { class: 'rjoin' }, word));
+      kids.push(tagChip(t, () => save(rules.map((x, j) => (j === i ? { ...x, [key]: x[key].filter((y) => y !== t) } : x)))));
+    });
+    kids.push(tagInput(ph, (vs) => save(rules.map((x, j) => (j === i ? { ...x, [key]: [...x[key], ...vs] } : x)))));
+    return h('div', { class: 'rgrp' }, kids);
   };
   const draw = () => {
     list.replaceChildren(...(rules.length ? rules.map((r, i) => {
-      const n = count(r.when);
+      const n = counts[i] || 0;
       return h('div', { class: 'rule' },
-        h('span', { class: 'muted' }, 'When'), tagChip(r.when), h('span', { class: 'muted' }, 'is added, also add'),
-        h('div', { class: 'radd' }, r.add.map((a) => tagChip(a, () => save(rules.map((x, j) => (j === i ? { ...x, add: x.add.filter((y) => y !== a) } : x))))),
-          tagInput('+ tag', (v) => save(rules.map((x, j) => (j === i ? { ...x, add: [...x.add, v] } : x))))),
+        h('span', { class: 'muted' }, 'When'), group(r, i, 'when', 'or', '+ or tag'),
+        h('span', { class: 'muted' }, 'is added, also add'), group(r, i, 'add', 'and', '+ and tag'),
         h('span', { class: 'sp' }),
-        n ? h('button', { class: 'btn small', title: `Add ${r.add.join(', ')} to the ${n} item${n === 1 ? '' : 's'} already tagged “${r.when}”`, onclick: async () => {
-          try { const res = await api('/api/rules/apply', { When: r.when }); toast(res.changed ? `Added to ${res.changed} item${res.changed === 1 ? '' : 's'}` : 'They all have these tags already'); await loadState().catch(() => {}); if (S.mode === 'files') refresh(); else shelfRefreshSoon(); }
+        n ? h('button', { class: 'btn small', title: `Add ${r.add.join(' and ')} to the ${n} item${n === 1 ? '' : 's'} already tagged ${r.when.join(' or ')}`, onclick: async () => {
+          try { const res = await api('/api/rules/apply', { Index: i }); toast(res.changed ? `Added to ${res.changed} item${res.changed === 1 ? '' : 's'}` : 'They all have these tags already'); await loadState().catch(() => {}); if (S.mode === 'files') refresh(); else shelfRefreshSoon(); }
           catch (e) { fail(e); }
         } }, `Apply to ${n} tagged`) : null,
         h('button', { class: 'ibtn', title: 'Delete this rule', onclick: () => save(rules.filter((_, j) => j !== i)) }, icon('trash', 15)));
     }) : [h('p', { class: 'hint' }, 'No rules yet.')]));
   };
-  let pendingWhen = '';
-  const whenIn = tagInput('When this tag is added… (e.g. tiger)', (v) => { pendingWhen = v; alsoIn.focus(); });
-  const alsoIn = tagInput('…also add (e.g. animals)', (v) => { addRule(whenIn.value.trim() || pendingWhen, v); });
-  const addRule = (w, a) => {
-    if (!w || !a) { toast('Type both tags'); return; }
-    const ex = rules.find((r) => r.when.toLowerCase() === w.toLowerCase());
-    const next = ex ? rules.map((r) => (r === ex ? { ...r, add: [...r.add, a] } : r)) : [...rules, { when: w, add: [a] }];
-    whenIn.value = ''; alsoIn.value = ''; pendingWhen = '';
-    save(next);
+  const whenIn = tagInput('When any of these is added… (tiger, monkey)', () => alsoIn.focus());
+  const alsoIn = tagInput('…also add all of these (Animals, Nature)', () => addRule());
+  const addRule = () => {
+    const w = split(whenIn.value), a = split(alsoIn.value);
+    if (!w.length || !a.length) { toast('Type tags on both sides'); (w.length ? alsoIn : whenIn).focus(); return; }
+    whenIn.value = ''; alsoIn.value = '';
+    save([...rules, { when: w, add: a }]);
     whenIn.focus();
   };
   draw();
   modal('Tag rules', h('div', {}, dl,
-    h('p', { class: 'hint', style: { marginTop: 0 } }, 'Tags that always go together: when the first tag is added (by hand, from a download or a suggestion), the others are added too. Rules can chain (tiger → cat → animals). Removing a tag never removes the others.'),
-    h('div', { class: 'row rnew' }, whenIn, h('span', { class: 'muted' }, '→'), alsoIn, h('button', { class: 'btn primary', onclick: () => addRule(whenIn.value.trim(), alsoIn.value.trim()) }, icon('plus', 14), 'Add rule')),
+    h('p', { class: 'hint', style: { marginTop: 0 } }, 'Tags that always go together. When any tag on the left is added (by hand, from a download or a suggestion), all the tags on the right are added too. Separate several tags with commas. Rules can chain (tiger → big cat → animals). Removing a tag never removes the others.'),
+    h('div', { class: 'row rnew' }, whenIn, h('span', { class: 'muted' }, '→'), alsoIn, h('button', { class: 'btn primary', onclick: addRule }, icon('plus', 14), 'Add rule')),
     list), [{ label: 'Done', primary: true }], { wide: true });
   whenIn.focus();
 }

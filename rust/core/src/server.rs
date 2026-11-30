@@ -301,12 +301,12 @@ impl Server {
                 self.lib.check_missing();
                 Ok(json!({"found": n}))
             }
-            ("GET", "/api/rules") => Ok(json!({"rules": self.lib.rules()})),
+            ("GET", "/api/rules") => Ok(json!({"rules": self.lib.rules(), "counts": self.lib.rule_counts()})),
             ("POST", "/api/rules/set") => {
                 let rules: Vec<crate::store::TagRule> = args.get("Rules").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
-                Ok(json!({"rules": self.lib.set_rules(rules)}))
+                Ok(json!({"rules": self.lib.set_rules(rules), "counts": self.lib.rule_counts()}))
             }
-            ("POST", "/api/rules/apply") => Ok(json!({"changed": self.lib.apply_rule(&args.str("When"))})),
+            ("POST", "/api/rules/apply") => Ok(json!({"changed": self.lib.apply_rule(args.int("Index").max(0) as usize)})),
             ("POST", "/api/game/options") => ctypes::game_options(self.lib, &args.str("Path")),
             ("POST", "/api/game/launch") => ctypes::game_launch(self.lib, &args.str("Path"), &args.str("Rel"), args.bool("Remember")),
             ("POST", "/api/ctype/twins") => ctypes::twins(self.lib, &args.str("Path")),
