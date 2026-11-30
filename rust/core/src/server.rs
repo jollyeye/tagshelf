@@ -377,7 +377,7 @@ impl Server {
             let d = self.lib.r();
             json!({
                 "pins": d.pins, "views": d.views, "settings": d.settings, "prefs": d.prefs,
-                "recent": d.recent, "missing": missing, "categories": d.categories,
+                "recent": d.recent, "missing": missing, "categories": d.categories, "rev": d.rev,
                 "os": if IS_WIN { "windows" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
                 "sep": SEP.to_string(), "version": APP_VERSION, "downloads": default_downloads(),
             })

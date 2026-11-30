@@ -741,3 +741,4 @@ body:has(#player) #toast { bottom: 120px; pointer-events: none; }
 .rule .rgrp .txt { width: 110px; }
 .rule .rjoin { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--accent); }
 .rule .sp { flex: 1; }
+.chip.ruled { border-style: dashed; opacity: .85; }

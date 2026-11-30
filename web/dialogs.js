@@ -351,7 +351,7 @@ async function openSimilar(e) {
 // ---------------------------------------------------------------- downloads, help, welcome
 function openDownloads() {
   const root = h('div', {});
-  const dl = mountDownloads(root, { onApplied: () => refresh({ silent: true }), onEmpty: () => {} });
+  const dl = mountDownloads(root, { onApplied: () => { if (S.mode === 'shelf') shelfRefreshSoon(); else refresh({ silent: true }); }, onEmpty: () => {} });
   modal('New downloads', root, [{ label: 'Close' }], { onclose: () => { dl.stop(); renderNav(); } });
 }
 

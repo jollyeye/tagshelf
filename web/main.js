@@ -121,19 +121,23 @@ async function init() {
   setInterval(async () => {
     try { const n = ((await api('/api/downloads')).items || []).length; if (n !== S.pending) { S.pending = n; renderNav(); } } catch (e) { /* ignore */ }
   }, 3000);
-  // tags created elsewhere (for example in the download window) show up here too
+  // changes made elsewhere (the download window, tags following moved files...) show up here within
+  // a couple of seconds: the tag list, the files on screen and the Shelf page
+  let rev = null;
   setInterval(async () => {
     if (document.hidden) return;
     try {
       const st = await api('/api/state');
-      const sig = (l) => l.map((t) => t.name + t.color + t.count).join('|');
-      if (sig(st.tags) !== sig(S.tags)) {
-        setTags(st.tags); S.views = st.views || S.views; S.missing = st.missing || 0;
-        const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#side');
-        if (!typing && !isModalOpen()) renderSide();
-        renderNav();
-      }
+      if (rev === null) { rev = st.rev; return; }
+      if (st.rev === rev) return;
+      rev = st.rev;
+      setTags(st.tags); S.views = st.views || S.views; S.missing = st.missing || 0;
+      const typing = document.activeElement && document.activeElement.closest && document.activeElement.closest('#side, .pfbar, .dlg');
+      renderNav();
+      if (typing) return;
+      if (S.mode === 'shelf') { SH.home = null; if (!viewerOpen() && !isModalOpen()) shelfRefreshSoon(); }
+      else if (!S.loading && !viewerOpen()) { await refresh({ silent: true }); renderSide(); }
     } catch (e) { /* ignore */ }
-  }, 5000);
+  }, 2500);
 }
 init();

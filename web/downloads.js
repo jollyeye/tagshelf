@@ -9,6 +9,16 @@ function mountDownloads(root, opt = {}) {
   const el = {};                       // handles to the parts of the panel
   const byId = () => new Map(D.items.map((i) => [i.id, i]));
   const selItems = () => D.items.filter((i) => D.sel.has(i.id));
+  // tag rules, so the panel shows at once what a rule will add ("tiger" -> animals, nature)
+  let RULES = [];
+  api('/api/rules').then((r) => { RULES = r.rules || []; drawTags(); updateApply(); }).catch(() => {});
+  const ruleAdds = (tags) => {
+    const out = [...tags], low = (x) => x.toLowerCase();
+    for (let i = 0; i < out.length && out.length < 200; i++) {
+      for (const r of RULES) if (r.when.some((w) => low(w) === low(out[i]))) for (const a of r.add) if (!out.some((x) => low(x) === low(a))) out.push(a);
+    }
+    return out.slice(tags.length);
+  };
 
   // ---------------------------------------------------------------- data
   async function poll() {
@@ -207,7 +217,11 @@ function mountDownloads(root, opt = {}) {
   }
   function drawTags() {
     if (!el.tags) return;
-    el.tags.replaceChildren(...(D.tags.length ? D.tags.map((t) => tagChip(t, { onremove: () => toggle(t) })) : [h('span', { class: 'none' }, 'No tags chosen yet')]));
+    const auto = ruleAdds(D.tags);
+    el.tags.replaceChildren(...(D.tags.length ? [
+      ...D.tags.map((t) => tagChip(t, { onremove: () => toggle(t) })),
+      ...auto.map((t) => { const c = tagChip(t, {}); c.classList.add('ruled'); c.title = 'Added by a tag rule'; return c; }),
+    ] : [h('span', { class: 'none' }, 'No tags chosen yet')]));
   }
   function drawSuggestions() {
     if (!el.sug) return;
@@ -233,7 +247,8 @@ function mountDownloads(root, opt = {}) {
     const n = D.sel.size, moving = D.moveTo.trim() !== '';
     el.apply.disabled = D.busy || !n || (!D.tags.length && !moving);
     const files = n > 1 ? ` to ${n} files` : '';
-    el.apply.textContent = D.tags.length ? `Apply ${D.tags.length} tag${D.tags.length > 1 ? 's' : ''}${files}` + (moving ? ' and move' : '') : moving ? (n > 1 ? `Move ${n} files` : 'Move') : 'Apply';
+    const nt = D.tags.length + ruleAdds(D.tags).length; // tags the rules add are applied too
+    el.apply.textContent = D.tags.length ? `Apply ${nt} tag${nt > 1 ? 's' : ''}${files}` + (moving ? ' and move' : '') : moving ? (n > 1 ? `Move ${n} files` : 'Move') : 'Apply';
     el.skipSel.disabled = !n;
     el.skipAll.hidden = D.items.length < 2;
     el.skipSel.textContent = D.items.length < 2 ? 'Skip' : 'Skip selected';

@@ -93,11 +93,12 @@ async function refreshHomeQuiet() {
 // refresh what is on screen (after tags changed somewhere)
 async function shelfRefresh() {
   if (S.mode !== 'shelf') { SH.home = null; return; }
-  const top = (scrollBox() || {}).scrollTop || 0;
+  const top = (scrollBox() || {}).scrollTop || 0, shown = SH.shown;
   if (SH.view === 'tag') { await openTagPage(SH.tag, { push: false, keepTab: true }); refreshHomeQuiet(); }
   else if (SH.view === 'type') { await shelfType(SH.ctype, { push: false }); refreshHomeQuiet(); }
   else if (SH.view === 'item') { await openItemPage(SH.item, { push: false }); refreshHomeQuiet(); }
   else await shelfLoad(true);
+  if (SH.shown < shown) { SH.shown = shown; renderShelf(); } // keep the files that were already loaded
   const b = scrollBox(); if (b) b.scrollTop = top;
 }
 const shelfRefreshSoon = debounce(shelfRefresh, 400);
