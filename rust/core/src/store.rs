@@ -48,6 +48,9 @@ pub struct FileRec {
     /// left out when its scene or story plays
     #[serde(skip_serializing_if = "is_false")]
     pub noplay: bool,
+    /// the item's identity on its drive (NTFS file id), to find it again after it was moved outside TagShelf
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub fid: String,
     /// a game folder: the program to start, relative to the folder (your choice)
     #[serde(skip_serializing_if = "String::is_empty")]
     pub launch: String,
@@ -276,7 +279,9 @@ impl LibData {
         let id = file_id(path);
         if !self.files.contains_key(&id) {
             let md = std::fs::metadata(path)?;
-            self.files.insert(id.clone(), rec_from_meta(path, &md));
+            let mut f = rec_from_meta(path, &md);
+            f.fid = crate::platform::file_key(path);
+            self.files.insert(id.clone(), f);
         }
         Ok(self.files.get_mut(&id).unwrap())
     }
@@ -521,6 +526,10 @@ impl Library {
                 }
                 f.id = file_id(np);
                 f.missing = false;
+                let key = crate::platform::file_key(np);
+                if !key.is_empty() {
+                    f.fid = key;
+                }
                 moved.push((old.clone(), f));
             }
         }
@@ -567,6 +576,7 @@ impl Library {
             let Some(src) = src else { continue };
             let Ok(md) = std::fs::metadata(&p.to) else { continue };
             let mut nf = rec_from_meta(&p.to, &md);
+            nf.fid = crate::platform::file_key(&p.to);
             nf.tags = src.tags.clone();
             nf.rating = src.rating;
             d.files.insert(nf.id.clone(), nf);

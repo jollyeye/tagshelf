@@ -103,3 +103,30 @@ pub fn start_drive_watch(w: std::sync::Arc<crate::watch::Watcher>) {
         }
     });
 }
+
+// ---------- following files moved outside TagShelf (stand-ins for tests) ----------
+
+/// The identity of a file (device:inode here; NTFS file id on Windows).
+pub fn file_key(path: &str) -> String {
+    use std::os::unix::fs::MetadataExt;
+    std::fs::metadata(path).map(|m| format!("{:08x}:{:016x}", m.dev(), m.ino())).unwrap_or_default()
+}
+
+/// Where the item with this identity is now. Windows asks the drive directly; for tests this
+/// searches the folder named by TAGSHELF_ID_ROOT.
+pub fn path_of_key(key: &str) -> Option<String> {
+    let root = std::env::var("TAGSHELF_ID_ROOT").ok()?;
+    let mut stack = vec![(root, 0)];
+    while let Some((d, depth)) = stack.pop() {
+        for de in std::fs::read_dir(&d).ok()?.flatten() {
+            let p = de.path().to_string_lossy().into_owned();
+            if file_key(&p) == key {
+                return Some(p);
+            }
+            if depth < 12 && de.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                stack.push((p, depth + 1));
+            }
+        }
+    }
+    None
+}

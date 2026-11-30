@@ -5,6 +5,7 @@ pub mod ai;
 pub mod covers;
 pub mod dims;
 pub mod ctypes;
+pub mod follow;
 pub mod dups;
 pub mod fsops;
 pub mod http;
@@ -161,7 +162,8 @@ pub fn start(opts: Options, shell: Arc<dyn Shell>) -> Result<Started, String> {
     let s2 = srv.clone();
     http::serve(listener, Arc::new(move |req| s2.handle(req)));
     log::info(&format!("TagShelf {} listening on 127.0.0.1:{port}", server::APP_VERSION));
-    std::thread::spawn(move || lib.check_missing());
+    // tags follow items moved outside TagShelf (looks for missing ones now and every 5 minutes)
+    follow::start(lib, quit.clone());
     watch.run();
     Ok(Started::Running(srv))
 }

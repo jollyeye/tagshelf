@@ -46,3 +46,8 @@ durations.json, vectors.bin.
 - web/ctypes.js (marks, menus, finder dialog), web/player.js (continuous slideshow, hover previews, chapters), Shelf pages in web/shelf.js (shelfType, openItemPage, itemTile).
 - Series folders with exactly the same name (case-sensitive) are one series (`LibData::series_twins`): lists join them (`join_series`, item.paths), the series page lists children of all of them, and tags are kept identical (tag_paths/set_exact_tags expand to twins; marking a folder as series unions the tags).
 - Games (ctype "game"): folder -> remembered program (FileRec.launch, relative) / clear favourite of game_programs() (scored: name like folder, 64-bit, size; uninstall/setup/redist marked) / index.html / folder; single file -> Windows. Unclear -> {ask:true} and the page shows a chooser. platform::launch starts with the program's own folder as working folder.
+
+## Moves outside TagShelf (follow.rs)
+- Live: the drive watcher (ReadDirectoryChangesW, files + folders) reports renames (old/new name = same-drive move -> relocate) and deletes/adds (a move to another drive: matched by name + size + date within 3 minutes; the original must be gone). Recycle Bin moves are ignored (restore brings the item back to its tags).
+- FileRec.fid = NTFS identity (volume serial:file index, from GetFileInformationByHandle). Missing items with a fid are looked up with OpenFileById + GetFinalPathNameByHandleW at start and every 5 minutes (folders first). Linux stand-in: dev:inode, searched under TAGSHELF_ID_ROOT (tests).
+- Test hooks (TAGSHELF_DEBUG only): POST /api/debug/fsevent {Kind renamed|removed|added, From, To}, /api/debug/recover.

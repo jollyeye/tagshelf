@@ -35,6 +35,9 @@ extern "system" {
     fn CreateFileW(name: *const u16, access: u32, share: u32, sa: *mut c_void, disposition: u32, flags: u32, template: Handle) -> Handle;
     fn ReadDirectoryChangesW(h: Handle, buf: *mut c_void, len: u32, subtree: i32, filter: u32, ret: *mut u32, ov: *mut c_void, cr: *mut c_void) -> i32;
     fn CloseHandle(h: Handle) -> i32;
+    fn GetFileInformationByHandle(h: Handle, info: *mut ByHandleInfo) -> i32;
+    fn OpenFileById(hint: Handle, id: *const FileIdDescriptor, access: u32, share: u32, sa: *mut c_void, flags: u32) -> Handle;
+    fn GetFinalPathNameByHandleW(h: Handle, buf: *mut u16, len: u32, flags: u32) -> u32;
 }
 
 #[link(name = "user32")]
@@ -342,17 +345,19 @@ fn watch_root(w: &crate::watch::Watcher, root: &str) {
     const SHARE_ALL: u32 = 0x0007;
     const OPEN_EXISTING: u32 = 3;
     const BACKUP_SEMANTICS: u32 = 0x0200_0000;
-    const NOTIFY_FILE_NAME: u32 = 0x0001; // files appearing and being renamed into place
+    const NOTIFY_FILE_NAME: u32 = 0x0001; // files appearing, disappearing and being renamed
+    const NOTIFY_DIR_NAME: u32 = 0x0002; // the same for folders (so tags follow moved folders)
     let wr = wide(root);
     let h = unsafe { CreateFileW(wr.as_ptr(), FILE_LIST_DIRECTORY, SHARE_ALL, std::ptr::null_mut(), OPEN_EXISTING, BACKUP_SEMANTICS, std::ptr::null_mut()) };
     if h == INVALID_HANDLE || h.is_null() {
         return;
     }
     let mut buf = vec![0u32; 16 * 1024]; // 64 KiB, DWORD aligned
+    let mut old_name: Option<String> = None; // first half of a rename / same-drive move
     while !w.stopped() {
         let mut n: u32 = 0;
         let ok = unsafe {
-            ReadDirectoryChangesW(h, buf.as_mut_ptr() as *mut c_void, (buf.len() * 4) as u32, 1, NOTIFY_FILE_NAME, &mut n, std::ptr::null_mut(), std::ptr::null_mut())
+            ReadDirectoryChangesW(h, buf.as_mut_ptr() as *mut c_void, (buf.len() * 4) as u32, 1, NOTIFY_FILE_NAME | NOTIFY_DIR_NAME, &mut n, std::ptr::null_mut(), std::ptr::null_mut())
         };
         if ok == 0 {
             break; // drive removed or no longer readable
@@ -369,11 +374,31 @@ fn watch_root(w: &crate::watch::Watcher, root: &str) {
             if start + name_len > bytes.len() {
                 break;
             }
-            if action == 1 || action == 5 {
-                // added, or renamed (new name)
-                let units: Vec<u16> = bytes[start..start + name_len].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
-                let name = String::from_utf16_lossy(&units);
-                w.note_file(&join(root, &name));
+            let units: Vec<u16> = bytes[start..start + name_len].chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            let full = join(root, &String::from_utf16_lossy(&units));
+            let follow = crate::follow::get();
+            match action {
+                1 => {
+                    // added (also the arriving half of a move from another drive)
+                    if let Some(f) = follow {
+                        f.added(&full);
+                    }
+                    w.note_file(&full);
+                }
+                2 => {
+                    // removed (or the leaving half of a move to another drive)
+                    if let Some(f) = follow {
+                        f.removed(&full);
+                    }
+                }
+                4 => old_name = Some(full), // renamed / moved on this drive: old name
+                5 => {
+                    if let (Some(old), Some(f)) = (old_name.take(), follow) {
+                        f.renamed(&old, &full);
+                    }
+                    w.note_file(&full);
+                }
+                _ => {}
             }
             if next == 0 {
                 break;
@@ -384,4 +409,89 @@ fn watch_root(w: &crate::watch::Watcher, root: &str) {
     unsafe {
         CloseHandle(h);
     }
+}
+
+// ---------- following files moved outside TagShelf ----------
+
+#[repr(C)]
+#[derive(Default)]
+struct ByHandleInfo {
+    attrs: u32,
+    created: [u32; 2],
+    accessed: [u32; 2],
+    written: [u32; 2],
+    volume_serial: u32,
+    size_high: u32,
+    size_low: u32,
+    links: u32,
+    index_high: u32,
+    index_low: u32,
+}
+
+#[repr(C)]
+struct FileIdDescriptor {
+    size: u32,
+    kind: u32, // 0 = FileIdType (64-bit file index)
+    id: [u64; 2], // union with GUID / 128-bit id: 16 bytes
+}
+
+const READ_ATTRIBUTES: u32 = 0x0080;
+const SHARE_EVERYTHING: u32 = 0x0007;
+const BACKUP_SEMANTICS_FLAG: u32 = 0x0200_0000;
+
+fn open_for_attrs(path: &str) -> Option<Handle> {
+    let w = wide(path);
+    let h = unsafe { CreateFileW(w.as_ptr(), READ_ATTRIBUTES, SHARE_EVERYTHING, std::ptr::null_mut(), 3, BACKUP_SEMANTICS_FLAG, std::ptr::null_mut()) };
+    (h != INVALID_HANDLE && !h.is_null()).then_some(h)
+}
+
+/// The NTFS identity of a file or folder ("volume serial:file index"). It stays the same when the item
+/// is moved or renamed on the same drive, so a lost item can be found again ("" when unknown).
+pub fn file_key(path: &str) -> String {
+    let Some(h) = open_for_attrs(path) else { return String::new() };
+    let mut info = ByHandleInfo::default();
+    let ok = unsafe { GetFileInformationByHandle(h, &mut info) };
+    unsafe { CloseHandle(h) };
+    if ok == 0 {
+        return String::new();
+    }
+    let index = ((info.index_high as u64) << 32) | info.index_low as u64;
+    if index == 0 {
+        return String::new();
+    }
+    format!("{:08x}:{:016x}", info.volume_serial, index)
+}
+
+fn volume_serial(root: &str) -> Option<u32> {
+    let w = wide(root);
+    let mut serial = 0u32;
+    let ok = unsafe { GetVolumeInformationW(w.as_ptr(), std::ptr::null_mut(), 0, &mut serial, std::ptr::null_mut(), std::ptr::null_mut(), std::ptr::null_mut(), 0) };
+    (ok != 0).then_some(serial)
+}
+
+/// Where the item with this identity is now (any connected drive), if it still exists.
+pub fn path_of_key(key: &str) -> Option<String> {
+    let (vs, ix) = key.split_once(':')?;
+    let want = u32::from_str_radix(vs, 16).ok()?;
+    let index = u64::from_str_radix(ix, 16).ok()?;
+    let root = list_drives().into_iter().map(|d| d.path).find(|r| volume_serial(r) == Some(want))?;
+    let hint = open_for_attrs(&root)?;
+    let desc = FileIdDescriptor { size: std::mem::size_of::<FileIdDescriptor>() as u32, kind: 0, id: [index, 0] };
+    let h = unsafe { OpenFileById(hint, &desc, READ_ATTRIBUTES, SHARE_EVERYTHING, std::ptr::null_mut(), BACKUP_SEMANTICS_FLAG) };
+    unsafe { CloseHandle(hint) };
+    if h == INVALID_HANDLE || h.is_null() {
+        return None;
+    }
+    let mut buf = vec![0u16; 32768];
+    let n = unsafe { GetFinalPathNameByHandleW(h, buf.as_mut_ptr(), buf.len() as u32, 0) } as usize;
+    unsafe { CloseHandle(h) };
+    if n == 0 || n >= buf.len() {
+        return None;
+    }
+    let p = String::from_utf16_lossy(&buf[..n]);
+    let p = p.strip_prefix(r"\\?\").unwrap_or(&p).to_string();
+    if p.starts_with("UNC\\") {
+        return None; // network places are not followed
+    }
+    Some(p)
 }

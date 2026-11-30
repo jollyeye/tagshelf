@@ -283,6 +283,24 @@ impl Server {
             ("POST", "/api/ctype/noplay") => ctypes::set_noplay(self.lib, &args.strs("Paths"), args.bool("On")).map(|_| ok()),
             ("POST", "/api/ctype/detect") => ctypes::detect(self.lib, &args.str("Path")),
             ("POST", "/api/ctype/page") => ctypes::page(self.lib, &args.str("Type")),
+            // tests only: pretend the drive watcher saw a change (it only exists on Windows)
+            ("POST", "/api/debug/fsevent") if std::env::var("TAGSHELF_DEBUG").is_ok() => {
+                if let Some(f) = crate::follow::get() {
+                    match args.str("Kind").as_str() {
+                        "renamed" => f.renamed(&args.str("From"), &args.str("To")),
+                        "removed" => f.removed(&args.str("From")),
+                        "added" => f.added(&args.str("To")),
+                        _ => {}
+                    }
+                }
+                Ok(ok())
+            }
+            ("POST", "/api/debug/recover") if std::env::var("TAGSHELF_DEBUG").is_ok() => {
+                self.lib.check_missing();
+                let n = crate::follow::recover_missing(self.lib);
+                self.lib.check_missing();
+                Ok(json!({"found": n}))
+            }
             ("POST", "/api/game/options") => ctypes::game_options(self.lib, &args.str("Path")),
             ("POST", "/api/game/launch") => ctypes::game_launch(self.lib, &args.str("Path"), &args.str("Rel"), args.bool("Remember")),
             ("POST", "/api/ctype/twins") => ctypes::twins(self.lib, &args.str("Path")),
