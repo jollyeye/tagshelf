@@ -148,6 +148,7 @@ function renderNav() {
   if (S.mode === 'shelf') {
     kids.push(...shelfNavItems(), h('div', { class: 'sp' }), h('div', { class: 'nsec' }, 'Tools'),
       h('div', { class: 'nrow', onclick: () => openTagManager() }, icon('tag', 16), 'Manage tags'),
+      h('div', { class: 'nrow', onclick: () => openTagRules() }, icon('link', 16), 'Tag rules'),
       h('div', { class: 'nrow', onclick: () => openSettings() }, icon('settings', 16), 'Settings'),
       h('div', { class: 'nrow', onclick: quitApp }, icon('x', 16), 'Quit TagShelf'));
     nav.replaceChildren(...kids);
@@ -165,6 +166,7 @@ function renderNav() {
   kids.push(h('div', { class: 'nsec' }, 'Tools'));
   kids.push(h('div', { class: 'nrow', onclick: () => openDownloads() }, icon('download', 16), 'New downloads', S.pending ? h('span', { class: 'badge' }, S.pending) : null));
   kids.push(h('div', { class: 'nrow', onclick: () => openTagManager() }, icon('tag', 16), 'Manage tags'));
+  kids.push(h('div', { class: 'nrow', onclick: () => openTagRules() }, icon('link', 16), 'Tag rules'));
   if (S.missing) kids.push(h('div', { class: 'nrow', onclick: () => openMissing() }, icon('alert', 16), 'Missing files', h('span', { class: 'badge' }, S.missing)));
   kids.push(h('div', { class: 'nrow', onclick: () => openSettings() }, icon('settings', 16), 'Settings'));
   kids.push(h('div', { class: 'nrow', onclick: quitApp }, icon('x', 16), 'Quit TagShelf'));
