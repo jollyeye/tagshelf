@@ -165,7 +165,7 @@ async function setTagCategory(names, id, quiet) {
 
 function categoryMenu(x, y, c) {
   menu(x, y, [
-    { label: 'Open', icon: 'tags', fn: () => shelfCategory(c.id) },
+    { label: 'Open', icon: 'grid', fn: () => shelfCategory(c.id) },
     ...tabItems({ mode: 'shelf', view: 'cat', cat: c.id }),
     { label: 'Rename…', icon: 'edit', fn: async () => {
       const n = await prompt('Rename category', 'Name', c.name);
@@ -432,7 +432,7 @@ function categoryEl() {
   // in a bar that stays, the cards scroll
   const color = c ? c.color : '#9aa5b8';
   const hero = h('div', { class: 'phero plain ctypehero cathero', style: { '--ct': color } }, h('div', { class: 'pinfo' },
-    h('div', { class: 'ctbig' }, icon('tags', 28)),
+    h('div', { class: 'ctbig' }, icon('grid', 28)),
     h('div', { class: 'pname' }, h('h1', {}, c ? c.name : 'Uncategorized'),
       h('div', { class: 'pstats' }, `${tags.length} tag${tags.length === 1 ? '' : 's'}` + (c ? ` · ${PRESET_NAMES[c.preset] || 'Banner'} layout` : ''))),
     c ? h('div', { class: 'pacts' },
@@ -596,7 +596,7 @@ function setShelfSize(v) {
 // ---------------------------------------------------------------- your own tabs (a category's tags that share files)
 function addTabMenu(x, y, P) {
   const have = new Set((P.tabs || []).map((t) => t.category && t.category.id));
-  const items = (S.categories || []).map((c) => ({ label: (have.has(c.id) ? '＋ ' : '') + c.name + (c.id === (P.category && P.category.id) ? ' (same category)' : ''), icon: 'tags',
+  const items = (S.categories || []).map((c) => ({ label: (have.has(c.id) ? '＋ ' : '') + c.name + (c.id === (P.category && P.category.id) ? ' (same category)' : ''), icon: 'grid',
     fn: () => addTab(P, c.id) }));
   if (!items.length) items.push({ label: 'No categories yet', disabled: true });
   items.push('-', { label: 'New category…', icon: 'plus', fn: async () => { const c = await newCategory(); if (c) addTab(P, c.id); } });
