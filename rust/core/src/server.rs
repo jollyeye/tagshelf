@@ -219,6 +219,23 @@ impl Server {
                 std::thread::spawn(move || lib.check_missing());
                 ok()
             }),
+            ("POST", "/api/untrash") => {
+                let (restored, errors) = platform::untrash_paths(&self.data_dir, &args.strs("Paths"));
+                let lib = self.lib;
+                std::thread::spawn(move || lib.check_missing());
+                Ok(json!({"restored": restored, "errors": errors}))
+            }
+            ("POST", "/api/flatten") => clean_abs(&args.str("Dest"))
+                .and_then(|d| fsops::flatten(self.lib, &args.str("Path"), &d))
+                .map(|r| serde_json::to_value(r).unwrap()),
+            ("POST", "/api/moveback") => {
+                let pairs: Vec<Pair> = serde_json::from_value(args.0.get("Pairs").cloned().unwrap_or_default()).unwrap_or_default();
+                // folders to make again first (empty ones a "move content here" removed)
+                for d in args.strs("Dirs") {
+                    let _ = std::fs::create_dir_all(&d);
+                }
+                Ok(serde_json::to_value(fsops::move_back(self.lib, &pairs)).unwrap())
+            }
             ("POST", "/api/open") => {
                 let p = args.str("Path");
                 if !exists(&p) {

@@ -17,6 +17,10 @@ pub fn trash_paths(data_dir: &str, paths: &[String]) -> ApiResult<()> {
     crate::fsops::trash_fallback(data_dir, paths)
 }
 
+pub fn untrash_paths(data_dir: &str, paths: &[String]) -> (Vec<String>, Vec<String>) {
+    crate::fsops::untrash_fallback(data_dir, paths)
+}
+
 /// Starts a program or opens a file (tests only log it).
 pub fn launch(path: &str) -> ApiResult<()> {
     if std::env::var("TAGSHELF_DEBUG").is_ok() {

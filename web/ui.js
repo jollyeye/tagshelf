@@ -19,9 +19,9 @@ function menu(x, y, items) {
   m.replaceChildren();
   for (const it of items) {
     if (it === '-') { m.append(h('div', { class: 'msep' })); continue; }
-    if (it.label == null) continue;
+    if (!it || it.label == null) continue;
     m.append(h('button', {
-      class: 'mi' + (it.danger ? ' danger' : ''), disabled: !!it.disabled,
+      class: 'mi' + (it.danger ? ' danger' : ''), disabled: !!it.disabled, title: it.title || '',
       onclick: () => { closeMenu(); it.fn && it.fn(); },
     }, it.icon ? icon(it.icon, 15) : h('span', { class: 'ico' }), h('span', { class: 'ml' }, it.label), it.key ? h('span', { class: 'mk' }, it.key) : null));
   }

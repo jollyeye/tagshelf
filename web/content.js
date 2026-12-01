@@ -437,15 +437,42 @@ async function fsTransfer(paths, dest, copy) {
     const done = r.done || [];
     if (r.errors && r.errors.length) toast(r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : ''), { error: true });
     else if (done.length) toast(`${copy ? 'Copied' : 'Moved'} ${done.length} item${done.length > 1 ? 's' : ''} to “${baseName(dest)}”`);
-    if (!copy && done.length) {
-      pushUndo('move', async () => { for (const pr of done) await api('/api/move', { Paths: [pr.to], Dest: dirOf(pr.from) }); await refresh(); afterFsDirs([dest, ...done.map((d) => dirOf(d.from))]); });
-    }
+    if (!copy && done.length) pushUndo('move', () => moveBack(done, [], [dest]));
+    if (copy && done.length) pushUndo('copy', async () => { await api('/api/trash', { Paths: done.map((d) => d.to) }); await refresh(); afterFsDirs([dest]); });
     S.sel = new Set();
     await refresh();
     afterFsDirs([dest, S.path, ...done.map((d) => dirOf(d.from))]);
     if (S.sel.size === 0) renderSide();
   } catch (e) { fail(e); }
 }
+// Undo of a move: everything goes back to exactly where it was (folders that were removed are made again)
+async function moveBack(done, dirs, also) {
+  const r = await api('/api/moveback', { Pairs: done, Dirs: dirs });
+  if (r.errors && r.errors.length) toast(r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : ''), { error: true });
+  await refresh();
+  afterFsDirs([...(also || []), ...done.map((d) => dirOf(d.from)), ...dirs.map(dirOf)]);
+}
+
+// "Move all content here": the files inside a folder, at any depth, come up into `dest` (normally the
+// folder you are in); the folders left empty are removed. Undo puts every file and folder back.
+async function moveContentUp(folder, dest) {
+  let r;
+  try { r = await api('/api/flatten', { Path: folder, Dest: dest }); } catch (e) { fail(e); return; }
+  const done = r.done || [], removed = r.removed || [];
+  if (done.length || removed.length) pushUndo('move content', () => moveBack(done, removed.slice().reverse(), [dest]));
+  const n = done.length;
+  const msg = r.errors && r.errors.length ? r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : '')
+    : n ? `Moved ${n} file${n === 1 ? '' : 's'} out of “${baseName(folder)}”` + (removed.length ? ` · removed ${removed.length} empty folder${removed.length === 1 ? '' : 's'}` : '')
+    : `“${baseName(folder)}” had no files` + (removed.length ? ' - removed it' : '');
+  toast(msg, r.errors && r.errors.length ? { error: true } : { action: { label: 'Undo', fn: undo } });
+  S.sel = new Set();
+  await refresh();
+  afterFsDirs([dest, folder]);
+  const moved = done.map((d) => d.to).filter((p) => S.byPath.has(p));
+  if (moved.length && samePathUI(dest, S.path)) { S.sel = new Set(moved); S.anchor = moved[0]; renderContent(); scrollToSelected(); }
+  renderSide();
+}
+
 // a new folder next to the selected items, with them moved into it (tags, marks and previews follow)
 async function moveIntoNewFolder(es) {
   if (!es.length) return;
@@ -465,7 +492,7 @@ async function moveIntoNewFolder(es) {
   else toast(`Moved ${done.length} item${done.length === 1 ? '' : 's'} into “${baseName(dir)}”`);
   if (done.length) {
     pushUndo('move into new folder', async () => {
-      for (const pr of done) await api('/api/move', { Paths: [pr.to], Dest: dirOf(pr.from) });
+      await moveBack(done, [], [dir]);
       // the folder goes too, but only if nothing else was put in it meanwhile
       try { const l = await api('/api/list?path=' + enc(dir) + '&hidden=1'); if (!(l.entries || []).length) await api('/api/trash', { Paths: [dir] }); } catch (e) { /* keep it */ }
       await refresh(); afterFsDirs([parent]);
@@ -499,9 +526,17 @@ async function doTrash(es) {
   if (S.confirmDelete || inside) {
     if (!(await confirmDelete(es, inside))) return;
   }
-  try { await api('/api/trash', { Paths: es.map((e) => e.p) }); } catch (err) { fail(err); return; }
+  const paths = es.map((e) => e.p);
+  try { await api('/api/trash', { Paths: paths }); } catch (err) { fail(err); return; }
   S.sel = new Set();
-  toast(`Moved ${es.length} item${es.length > 1 ? 's' : ''} to the ${trashWord()}`);
+  pushUndo('delete', async () => {
+    const r = await api('/api/untrash', { Paths: paths });
+    if (r.errors && r.errors.length) toast(r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : ''), { error: true });
+    await refresh(); afterFsDirs(paths.map(dirOf));
+    const back = (r.restored || []).filter((p) => S.byPath.has(p));
+    if (back.length) { S.sel = new Set(back); S.anchor = back[0]; renderContent(); renderSide(); scrollToSelected(); }
+  });
+  toast(`Moved ${es.length} item${es.length > 1 ? 's' : ''} to the ${trashWord()}`, { action: { label: 'Undo', fn: undo } });
   await refresh();
   afterFsDirs([S.path]);
   renderSide();
@@ -542,6 +577,11 @@ async function newFolderIn(parent) {
   if (name == null || !name.trim()) return;
   try {
     const r = await api('/api/mkdir', { Parent: parent, Name: name });
+    pushUndo('new folder', async () => {
+      const l = await api('/api/list?path=' + enc(r.path) + '&hidden=1').catch(() => null);
+      if (l && (l.entries || []).length) { toast(`“${baseName(r.path)}” isn't empty any more - left it`, { error: true }); return; }
+      await api('/api/trash', { Paths: [r.path] }); await refresh(); afterFsDirs([parent]);
+    });
     if (samePathUI(parent, S.path)) { await refresh(); selectOnly(r.path); scrollToSelected(); }
     afterFsDirs([parent]);
     if (!NAV.open.has(parent)) { NAV.open.add(parent); await loadKids(parent, true); renderNav(); }
@@ -582,6 +622,7 @@ function entryMenu(x, y) {
     '-',
     { label: 'Cut', icon: 'cut', key: 'Ctrl+X', fn: () => copySel(true) },
     { label: 'Move into new folder…', icon: 'newfolder', fn: () => moveIntoNewFolder(es) },
+    one && one.d && !isTagView() ? { label: 'Move all content here', icon: 'up', title: 'Every file inside this folder and its subfolders moves into this folder; the folders left empty are removed', fn: () => moveContentUp(one.p, S.path) } : null,
     { label: 'Copy', icon: 'copy', key: 'Ctrl+C', fn: () => copySel(false) },
     { label: one && one.d ? 'Paste into folder' : 'Paste', icon: 'paste', key: 'Ctrl+V', disabled: !S.clip, fn: () => pasteHere(one && one.d ? one.p : S.path) },
     '-',

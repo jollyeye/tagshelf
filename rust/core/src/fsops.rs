@@ -388,12 +388,172 @@ pub fn copy_entries(lib: &'static Library, paths: &[String], dest: &str) -> OpRe
     res
 }
 
-/// Outside Windows deleted files go to <data>/trash (tests and development).
+/// Outside Windows deleted files go to <data>/trash (tests and development); a list in each batch
+/// says where every item came from, so undo can put it back.
 pub fn trash_fallback(data_dir: &str, paths: &[String]) -> ApiResult<()> {
-    let dir = join(&join(data_dir, "trash"), &now_unix().to_string());
+    let root = join(data_dir, "trash");
+    let mut n = now_unix() * 1000;
+    let mut dir = join(&root, &n.to_string());
+    while exists(&dir) {
+        n += 1;
+        dir = join(&root, &n.to_string());
+    }
     fs::create_dir_all(&dir)?;
+    let mut origins = String::new();
     for p in paths {
-        fs::rename(p, unique_path(&dir, &base_name(p)))?;
+        let to = unique_path(&dir, &base_name(p));
+        fs::rename(p, &to)?;
+        origins.push_str(&format!("{}\t{}\n", base_name(&to), p));
+    }
+    fs::write(join(&dir, ".origins"), origins)?;
+    Ok(())
+}
+
+/// Puts items deleted by trash_fallback back where they were (the newest copy of each).
+pub fn untrash_fallback(data_dir: &str, paths: &[String]) -> (Vec<String>, Vec<String>) {
+    let root = join(data_dir, "trash");
+    let mut batches: Vec<(i64, String)> = fs::read_dir(&root)
+        .map(|rd| rd.flatten().filter_map(|e| Some((e.file_name().to_str()?.parse().ok()?, e.path().to_string_lossy().into_owned()))).collect())
+        .unwrap_or_default();
+    batches.sort_by(|a, b| b.0.cmp(&a.0));
+    let (mut ok, mut errs) = (vec![], vec![]);
+    'each: for p in paths {
+        for (_, b) in &batches {
+            let list = fs::read_to_string(join(b, ".origins")).unwrap_or_default();
+            for line in list.lines() {
+                if let Some((name, orig)) = line.split_once('\t') {
+                    let held = join(b, name);
+                    if same_path(orig, p) && exists(&held) {
+                        match put_back(&held, p) {
+                            Ok(()) => ok.push(p.clone()),
+                            Err(e) => errs.push(e),
+                        }
+                        continue 'each;
+                    }
+                }
+            }
+        }
+        errs.push(format!("“{}” is not in the trash anymore", base_name(p)));
+    }
+    (ok, errs)
+}
+
+/// Moves `held` to exactly `orig` (its folder is made again if it's gone), unless something is there now.
+pub fn put_back(held: &str, orig: &str) -> Result<(), String> {
+    if fs::symlink_metadata(orig).is_ok() {
+        return Err(format!("couldn't put back “{}”: something with that name is there now", base_name(orig)));
+    }
+    let _ = fs::create_dir_all(dir_name(orig));
+    if fs::rename(held, orig).is_err() {
+        let mut pairs = vec![];
+        copy_tree(held, orig, &mut pairs).map_err(|e| format!("couldn't put back “{}”: {}", base_name(orig), friendly_io(&e)))?;
+        let _ = remove_all(held);
     }
     Ok(())
+}
+
+/// A Recycle Bin $I file: version 1 (Vista-8: fixed 260-character path) or 2 (Windows 10+: length + path).
+pub fn parse_recycle_info(raw: &[u8]) -> Option<(u64, String)> {
+    let u64at = |o: usize| raw.get(o..o + 8).map(|b| u64::from_le_bytes(b.try_into().unwrap()));
+    let version = u64at(0)?;
+    let when = u64at(16)?;
+    let (start, chars) = match version {
+        1 => (24, 260),
+        2 => (28, u32::from_le_bytes(raw.get(24..28)?.try_into().ok()?) as usize),
+        _ => return None,
+    };
+    let bytes = raw.get(start..(start + chars * 2).min(raw.len()))?;
+    let wide: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&c| c != 0).collect();
+    Some((when, String::from_utf16_lossy(&wide)))
+}
+
+#[derive(Serialize, Default, Debug)]
+pub struct FlattenResult {
+    pub done: Vec<Pair>,
+    /// the folders that were left empty and removed (deepest first)
+    pub removed: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub errors: Vec<String>,
+}
+
+/// Moves every file inside `dir` (and inside all its subfolders) into `dest`, then removes the folders
+/// that ended up empty, `dir` included. Names that clash get " (2)"; tags and marks follow the files.
+pub fn flatten(lib: &'static Library, dir: &str, dest: &str) -> ApiResult<FlattenResult> {
+    if !fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
+        return bad("this folder no longer exists");
+    }
+    if under_root(dest, dir) {
+        return bad("can't move a folder's content into itself");
+    }
+    fn walk(d: &str, files: &mut Vec<String>, dirs: &mut Vec<String>) {
+        let Ok(rd) = fs::read_dir(d) else { return };
+        let mut kids: Vec<(String, bool)> = rd
+            .flatten()
+            .map(|e| (e.path().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false)))
+            .collect();
+        kids.sort_by(|a, b| natural_cmp(&lower(&a.0), &lower(&b.0)));
+        for (p, is_dir) in kids {
+            if is_dir {
+                walk(&p, files, dirs);
+                dirs.push(p);
+            } else {
+                files.push(p);
+            }
+        }
+    }
+    let (mut files, mut dirs) = (vec![], vec![]);
+    walk(dir, &mut files, &mut dirs);
+    dirs.push(dir.to_string());
+    let moved = move_entries(lib, &files, dest);
+    let mut res = FlattenResult { done: moved.done, removed: vec![], errors: moved.errors };
+    for d in dirs {
+        if fs::remove_dir(&d).is_ok() {
+            res.removed.push(d);
+        }
+    }
+    Ok(res)
+}
+
+/// Undo of a move: every item goes back to exactly where it was.
+pub fn move_back(lib: &'static Library, pairs: &[Pair]) -> OpResult {
+    let mut res = OpResult::default();
+    for pr in pairs {
+        match put_back(&pr.to, &pr.from) {
+            Ok(()) => {
+                let back = Pair { from: pr.to.clone(), to: pr.from.clone() };
+                lib.relocate(std::slice::from_ref(&back));
+                res.done.push(back);
+            }
+            Err(e) => res.errors.push(e),
+        }
+    }
+    res
+}
+
+#[cfg(test)]
+mod recycle_tests {
+    use super::parse_recycle_info;
+    fn wide(s: &str) -> Vec<u8> {
+        s.encode_utf16().chain([0]).flat_map(|c| c.to_le_bytes()).collect()
+    }
+    #[test]
+    fn v2_and_v1() {
+        let p = "D:\\Pics\\a b\\cat.jpg";
+        let mut v2 = vec![];
+        v2.extend(2u64.to_le_bytes());
+        v2.extend(1234u64.to_le_bytes());
+        v2.extend(999u64.to_le_bytes());
+        v2.extend(((p.encode_utf16().count() + 1) as u32).to_le_bytes());
+        v2.extend(wide(p));
+        assert_eq!(parse_recycle_info(&v2), Some((999, p.to_string())));
+        let mut v1 = vec![];
+        v1.extend(1u64.to_le_bytes());
+        v1.extend(1234u64.to_le_bytes());
+        v1.extend(777u64.to_le_bytes());
+        let mut path = wide(p);
+        path.resize(520, 0);
+        v1.extend(path);
+        assert_eq!(parse_recycle_info(&v1), Some((777, p.to_string())));
+        assert_eq!(parse_recycle_info(&[1, 2, 3]), None);
+    }
 }

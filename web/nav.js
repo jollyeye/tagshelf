@@ -100,6 +100,7 @@ function treeMenu(e, node) {
     '-',
     { label: pinned ? 'Unpin from quick access' : 'Pin to quick access', icon: 'pin', fn: () => pinFolder(node.path, !pinned) },
     { label: 'New folder here…', icon: 'newfolder', fn: () => newFolderIn(node.path) },
+    dirOf(node.path) && !samePathUI(dirOf(node.path), node.path) ? { label: `Move all content to “${baseName(dirOf(node.path)) || dirOf(node.path)}”`, icon: 'up', fn: () => moveContentUp(node.path, dirOf(node.path)) } : null,
     { label: 'Refresh', icon: 'refresh', fn: () => invalidateTree(node.path) },
   ]);
 }

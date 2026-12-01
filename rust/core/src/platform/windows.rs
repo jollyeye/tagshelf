@@ -180,6 +180,58 @@ pub fn trash_paths(_data_dir: &str, paths: &[String]) -> ApiResult<()> {
     Ok(())
 }
 
+/// Undo of a delete: takes the items back out of the Recycle Bin, like Explorer's Restore. Each drive's
+/// bin keeps a $I file (where the item was, when it was deleted) next to the $R item itself; the newest
+/// match for each path is moved back.
+pub fn untrash_paths(_data_dir: &str, paths: &[String]) -> (Vec<String>, Vec<String>) {
+    use std::collections::HashMap;
+    // original path (lowercase) -> (deleted at, $I file, $R item)
+    let mut found: HashMap<String, (u64, std::path::PathBuf, std::path::PathBuf)> = HashMap::new();
+    let mut scanned = std::collections::HashSet::new();
+    for p in paths {
+        let b = p.as_bytes();
+        if b.len() < 3 || b[1] != b':' {
+            continue;
+        }
+        let drive = p[..2].to_uppercase();
+        if !scanned.insert(drive.clone()) {
+            continue;
+        }
+        let bin = format!("{drive}\\$Recycle.Bin");
+        let Ok(users) = std::fs::read_dir(&bin) else { continue };
+        for u in users.flatten() {
+            let Ok(items) = std::fs::read_dir(u.path()) else { continue };
+            for it in items.flatten() {
+                let name = it.file_name().to_string_lossy().into_owned();
+                if !name.starts_with("$I") {
+                    continue;
+                }
+                let Ok(raw) = std::fs::read(it.path()) else { continue };
+                let Some((when, orig)) = crate::fsops::parse_recycle_info(&raw) else { continue };
+                let r = it.path().with_file_name(format!("$R{}", &name[2..]));
+                let key = orig.to_lowercase();
+                if found.get(&key).map(|f| f.0 < when).unwrap_or(true) {
+                    found.insert(key, (when, it.path(), r));
+                }
+            }
+        }
+    }
+    let (mut ok, mut errs) = (vec![], vec![]);
+    for p in paths {
+        match found.remove(&p.to_lowercase()) {
+            Some((_, i, r)) if r.exists() => match crate::fsops::put_back(&r.to_string_lossy(), p) {
+                Ok(()) => {
+                    let _ = std::fs::remove_file(&i);
+                    ok.push(p.clone());
+                }
+                Err(e) => errs.push(e),
+            },
+            _ => errs.push(format!("“{}” is not in the Recycle Bin anymore", base_name(p))),
+        }
+    }
+    (ok, errs)
+}
+
 /// Lets the program we are about to start come to the front. Windows only allows that for a
 /// process that recently received keyboard input; a tap on the Alt key counts, and we pass it on.
 pub fn claim_foreground() {
