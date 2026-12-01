@@ -33,7 +33,7 @@ async function loadState() {
   setTags(st.tags);
   S.categories = st.categories || [];
   Object.assign(S, { pins: st.pins || [], views: st.views || [], prefs: st.prefs || {}, recent: st.recent || [], missing: st.missing || 0,
-    os: st.os, sep: st.sep, home: st.home || '', downloads: st.downloads || '', autostart: !!st.autostart, vectors: st.vectors || 0, pending: st.pending || 0 });
+    os: st.os, sep: st.sep, nativeDrag: !!st.nativeDrag, home: st.home || '', downloads: st.downloads || '', autostart: !!st.autostart, vectors: st.vectors || 0, pending: st.pending || 0 });
   applyLook();
 }
 function applyLook() {

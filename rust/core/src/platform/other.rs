@@ -130,3 +130,8 @@ pub fn path_of_key(key: &str) -> Option<String> {
     }
     None
 }
+
+/// Dragging files out to other programs: only on Windows.
+pub fn start_drag(_paths: &[String]) -> bool {
+    false
+}

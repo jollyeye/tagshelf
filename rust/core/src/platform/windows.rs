@@ -50,6 +50,8 @@ extern "system" {
 extern "system" {
     fn CoInitializeEx(reserved: *mut c_void, coinit: u32) -> i32;
     fn CoUninitialize();
+    fn OleInitialize(reserved: *mut c_void) -> i32;
+    fn DoDragDrop(data: *mut c_void, source: *mut c_void, ok_effects: u32, effect: *mut u32) -> i32;
 }
 
 #[link(name = "shell32")]
@@ -59,6 +61,10 @@ extern "system" {
     fn SHOpenFolderAndSelectItems(folder: *const c_void, count: u32, items: *const *const c_void, flags: u32) -> i32;
     fn ShellExecuteW(hwnd: Handle, op: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
     fn SHFileOperationW(op: *mut ShFileOpW) -> i32;
+    fn SHCreateDataObject(folder: *const c_void, count: u32, items: *const *const c_void, inner: *mut c_void, riid: *const Guid, out: *mut *mut c_void) -> i32;
+    fn ILFindLastID(pidl: *const c_void) -> *mut c_void;
+    fn ILClone(pidl: *const c_void) -> *mut c_void;
+    fn ILRemoveLastID(pidl: *mut c_void) -> i32;
 }
 
 fn wide(s: &str) -> Vec<u16> {
@@ -494,4 +500,140 @@ pub fn path_of_key(key: &str) -> Option<String> {
         return None; // network places are not followed
     }
     Some(p)
+}
+
+// ---------- dragging files out of TagShelf (to Explorer, the desktop, a browser...) ----------
+// A real Windows drag, like Explorer's: the shell builds the data (the files themselves), we only answer
+// "keep dragging / drop / cancel" while the mouse button is held.
+
+#[repr(C)]
+#[derive(PartialEq)]
+struct Guid(u32, u16, u16, [u8; 8]);
+const IID_IUNKNOWN: Guid = Guid(0x0000_0000, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+const IID_IDROPSOURCE: Guid = Guid(0x0000_0121, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+const IID_IDATAOBJECT: Guid = Guid(0x0000_010e, 0, 0, [0xC0, 0, 0, 0, 0, 0, 0, 0x46]);
+
+#[repr(C)]
+struct DropSourceVtbl {
+    query_interface: unsafe extern "system" fn(*mut DropSource, *const Guid, *mut *mut c_void) -> i32,
+    add_ref: unsafe extern "system" fn(*mut DropSource) -> u32,
+    release: unsafe extern "system" fn(*mut DropSource) -> u32,
+    query_continue_drag: unsafe extern "system" fn(*mut DropSource, i32, u32) -> i32,
+    give_feedback: unsafe extern "system" fn(*mut DropSource, u32) -> i32,
+}
+
+#[repr(C)]
+struct DropSource {
+    vtbl: *const DropSourceVtbl,
+    refs: std::sync::atomic::AtomicU32,
+}
+
+unsafe extern "system" fn ds_query_interface(this: *mut DropSource, riid: *const Guid, out: *mut *mut c_void) -> i32 {
+    if *riid == IID_IUNKNOWN || *riid == IID_IDROPSOURCE {
+        ds_add_ref(this);
+        *out = this as *mut c_void;
+        0
+    } else {
+        *out = std::ptr::null_mut();
+        0x8000_4002u32 as i32 // E_NOINTERFACE
+    }
+}
+unsafe extern "system" fn ds_add_ref(this: *mut DropSource) -> u32 {
+    (*this).refs.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+}
+unsafe extern "system" fn ds_release(this: *mut DropSource) -> u32 {
+    let n = (*this).refs.fetch_sub(1, std::sync::atomic::Ordering::SeqCst) - 1;
+    if n == 0 {
+        drop(Box::from_raw(this));
+    }
+    n
+}
+unsafe extern "system" fn ds_query_continue(_this: *mut DropSource, escape: i32, keys: u32) -> i32 {
+    const MK_LBUTTON: u32 = 0x1;
+    if escape != 0 {
+        0x0004_0101 // DRAGDROP_S_CANCEL
+    } else if keys & MK_LBUTTON == 0 {
+        0x0004_0100 // DRAGDROP_S_DROP
+    } else {
+        0
+    }
+}
+unsafe extern "system" fn ds_give_feedback(_this: *mut DropSource, _effect: u32) -> i32 {
+    0x0004_0102 // DRAGDROP_S_USEDEFAULTCURSORS
+}
+static DS_VTBL: DropSourceVtbl = DropSourceVtbl {
+    query_interface: ds_query_interface,
+    add_ref: ds_add_ref,
+    release: ds_release,
+    query_continue_drag: ds_query_continue,
+    give_feedback: ds_give_feedback,
+};
+
+/// Releases a COM object through its IUnknown (third entry of its vtable).
+unsafe fn com_release(obj: *mut c_void) {
+    if obj.is_null() {
+        return;
+    }
+    let vtbl = *(obj as *const *const usize);
+    let release: unsafe extern "system" fn(*mut c_void) -> u32 = std::mem::transmute(*vtbl.add(2));
+    release(obj);
+}
+
+/// Drags these files (and folders) the way Explorer does. Must run on the window's (UI) thread while the
+/// left mouse button is down; returns when they are dropped (or the drag is cancelled).
+pub fn start_drag(paths: &[String]) -> bool {
+    if paths.is_empty() {
+        return false;
+    }
+    unsafe {
+        OleInitialize(std::ptr::null_mut());
+        let pidls: Vec<*mut c_void> = paths.iter().map(|p| ILCreateFromPathW(wide(p).as_ptr())).filter(|p| !p.is_null()).collect();
+        if pidls.is_empty() {
+            return false;
+        }
+        // items in one folder: that folder plus their names; otherwise full paths from the desktop
+        let parent = ILClone(pidls[0]);
+        ILRemoveLastID(parent);
+        let same_parent = pidls.iter().all(|p| {
+            let q = ILClone(*p);
+            ILRemoveLastID(q);
+            let w = pidl_path(q) == pidl_path(parent);
+            ILFree(q);
+            w
+        });
+        let mut data: *mut c_void = std::ptr::null_mut();
+        let hr = if same_parent {
+            let kids: Vec<*const c_void> = pidls.iter().map(|p| ILFindLastID(*p) as *const c_void).collect();
+            SHCreateDataObject(parent, kids.len() as u32, kids.as_ptr(), std::ptr::null_mut(), &IID_IDATAOBJECT, &mut data)
+        } else {
+            let all: Vec<*const c_void> = pidls.iter().map(|p| *p as *const c_void).collect();
+            SHCreateDataObject(std::ptr::null(), all.len() as u32, all.as_ptr(), std::ptr::null_mut(), &IID_IDATAOBJECT, &mut data)
+        };
+        let ok = hr >= 0 && !data.is_null();
+        if ok {
+            let src = Box::into_raw(Box::new(DropSource { vtbl: &DS_VTBL, refs: std::sync::atomic::AtomicU32::new(1) }));
+            let mut effect = 0u32;
+            // copy, move or shortcut: the place it is dropped on decides (as with Explorer)
+            DoDragDrop(data, src as *mut c_void, 1 | 2 | 4, &mut effect);
+            ds_release(src);
+            com_release(data);
+        }
+        ILFree(parent);
+        for p in pidls {
+            ILFree(p);
+        }
+        ok
+    }
+}
+
+#[link(name = "shell32")]
+extern "system" {
+    fn SHGetPathFromIDListW(pidl: *const c_void, path: *mut u16) -> i32;
+}
+unsafe fn pidl_path(pidl: *const c_void) -> String {
+    let mut buf = vec![0u16; 1024];
+    if SHGetPathFromIDListW(pidl, buf.as_mut_ptr()) == 0 {
+        return String::new();
+    }
+    from_wide(&buf).to_lowercase()
 }

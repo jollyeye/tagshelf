@@ -25,6 +25,12 @@ pub trait Shell: Send + Sync {
     fn show(&self, url: &str) {
         self.open_window(url)
     }
+    /// Whether the window can drag files out to other programs (and receive files dropped on it).
+    fn native_drag(&self) -> bool {
+        false
+    }
+    /// Starts a real drag with these files (out to Explorer, the desktop, a browser...).
+    fn start_drag(&self, _paths: Vec<String>) {}
 }
 
 pub struct Server {
@@ -307,6 +313,15 @@ impl Server {
                 Ok(json!({"rules": self.lib.set_rules(rules), "counts": self.lib.rule_counts()}))
             }
             ("POST", "/api/rules/apply") => Ok(json!({"changed": self.lib.apply_rule(args.int("Index").max(0) as usize)})),
+            // a real Windows drag with the selected files (the window runs it while the mouse is held)
+            ("POST", "/api/dragout") => {
+                let paths: Vec<String> = args.strs("Paths").iter().filter_map(|p| clean_abs(p).ok()).filter(|p| std::fs::metadata(p).is_ok()).collect();
+                if paths.is_empty() {
+                    return error(400, "nothing to drag");
+                }
+                self.shell.start_drag(paths);
+                Ok(ok())
+            }
             ("POST", "/api/game/options") => ctypes::game_options(self.lib, &args.str("Path")),
             ("POST", "/api/game/launch") => ctypes::game_launch(self.lib, &args.str("Path"), &args.str("Rel"), args.bool("Remember")),
             ("POST", "/api/ctype/twins") => ctypes::twins(self.lib, &args.str("Path")),
@@ -377,7 +392,7 @@ impl Server {
             let d = self.lib.r();
             json!({
                 "pins": d.pins, "views": d.views, "settings": d.settings, "prefs": d.prefs,
-                "recent": d.recent, "missing": missing, "categories": d.categories, "rev": d.rev,
+                "recent": d.recent, "missing": missing, "categories": d.categories, "rev": d.rev, "nativeDrag": self.shell.native_drag(),
                 "os": if IS_WIN { "windows" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
                 "sep": SEP.to_string(), "version": APP_VERSION, "downloads": default_downloads(),
             })

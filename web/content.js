@@ -585,6 +585,7 @@ function initContent() {
     const p = pathOf(ev.target);
     if (!p) return;
     if (!S.sel.has(p)) { S.sel = new Set([p]); S.anchor = S.focus = p; selectionChanged(); }
+    if (S.nativeDrag) { ev.preventDefault(); nativeDragOut(selPaths()); return; }
     DRAG.paths = selPaths();
     ev.dataTransfer.setData('text/plain', DRAG.paths.join('\n'));
     ev.dataTransfer.effectAllowed = 'copyMove';
@@ -694,3 +695,59 @@ function contentKey(e) {
   if (k.length === 1 && /\S/.test(k)) { typeAhead(k); return true; }
   return false;
 }
+
+// ---------------------------------------------------------------- Windows drag and drop
+// In the Windows app a drag is a real Windows drag (like Explorer's): files can go to Explorer, the
+// desktop or a browser upload. Files dropped on TagShelf (from Explorer or from TagShelf itself) arrive
+// here with their paths and the mouse position; they are moved (same drive) or copied (other drive) into
+// the folder under the mouse, as Explorer does.
+function nativeDragOut(paths) {
+  if (!paths.length) return;
+  NATIVE.own = paths.slice();
+  api('/api/dragout', { Paths: paths }).catch(() => {});
+}
+document.addEventListener('dragstart', (ev) => {
+  // Shelf tiles and the viewer: drag the file out
+  if (!S.nativeDrag) return;
+  const t = ev.target.closest && ev.target.closest('#shelf .stile[data-p], #shelf .itile[data-p], #vstage');
+  if (!t) return;
+  ev.preventDefault();
+  const p = t.dataset.p || (V.open && V.list[V.i] && V.list[V.i].p);
+  if (p) nativeDragOut([p]);
+}, true);
+
+const NATIVE = { paths: [], own: [], el: null };
+const driveOf = (p) => (S.os === 'windows' ? (p.match(/^([a-z]:|\\\\[^\\]+\\[^\\]+)/i) || [''])[0].toLowerCase() : '/');
+function nativeTargetAt(x, y) {
+  const el = document.elementFromPoint(x, y);
+  if (!el || S.mode !== 'files') return null;
+  const dir = el.closest('[data-dir="1"]');
+  if (dir) return { el: dir, path: dir.dataset.p };
+  const tr = el.closest('.droppable');
+  if (tr && tr.dropPath) { const p = tr.dropPath(); if (p) return { el: tr, path: p }; }
+  if (el.closest('#content') && S.path && !isTagView()) return { el: $('#content'), path: S.path };
+  return null;
+}
+function nativeClear() { if (NATIVE.el) NATIVE.el.classList.remove('drop', 'dropbg'); NATIVE.el = null; }
+window.tsNativeDrag = (kind, paths, x, y) => {
+  if (paths) NATIVE.paths = paths;
+  if (kind === 'leave') { nativeClear(); return; }
+  const t = nativeTargetAt(x, y);
+  const usable = t && NATIVE.paths.length && NATIVE.paths.every((p) => !samePathUI(p, t.path) && !(t.path + S.sep).toLowerCase().startsWith((p + S.sep).toLowerCase()));
+  if (kind === 'over') {
+    if (!usable || !NATIVE.el || NATIVE.el !== t.el) nativeClear();
+    if (usable) { NATIVE.el = t.el; t.el.classList.add(t.el.id === 'content' ? 'dropbg' : 'drop'); }
+    return;
+  }
+  // dropped
+  nativeClear();
+  const list = NATIVE.paths.slice(); NATIVE.paths = []; NATIVE.own = [];
+  if (!list.length) return;
+  if (!t) { toast(S.mode === 'files' ? 'Drop the files onto a folder' : 'Switch to Files to drop files into a folder'); return; }
+  if (!usable) return;
+  const todo = list.filter((p) => !samePathUI(dirOf(p), t.path));
+  if (!todo.length) return; // already there
+  // like Explorer: the same drive moves, another drive copies
+  const copy = driveOf(todo[0]) !== driveOf(t.path);
+  fsTransfer(todo, t.path, copy);
+};

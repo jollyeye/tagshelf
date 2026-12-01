@@ -9,7 +9,7 @@ use tagshelf_core::server::Shell;
 use tagshelf_core::{call_instance, Options, Started};
 use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, DragDropEvent, Manager, RunEvent, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 /// Lets the core open windows (it runs on other threads; windows are made on the main thread).
 struct TauriShell {
@@ -29,6 +29,53 @@ impl Shell for TauriShell {
             let _ = app.run_on_main_thread(move || show_popup(&a, &u));
         }
     }
+    fn native_drag(&self) -> bool {
+        cfg!(windows)
+    }
+    /// A real Windows drag (to Explorer, the desktop, a browser...): runs on the window's thread while
+    /// the mouse button is held.
+    fn start_drag(&self, paths: Vec<String>) {
+        if let Some(app) = self.app.get() {
+            let _ = app.run_on_main_thread(move || {
+                tagshelf_core::platform::start_drag(&paths);
+            });
+        }
+    }
+}
+
+/// A JavaScript string literal.
+fn js_str(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() + 2);
+    o.push('"');
+    for c in s.chars() {
+        match c {
+            '"' => o.push_str("\\\""),
+            '\\' => o.push_str("\\\\"),
+            c if (c as u32) < 0x20 || c == '\u{2028}' || c == '\u{2029}' => o.push_str(&format!("\\u{:04x}", c as u32)),
+            c => o.push(c),
+        }
+    }
+    o.push('"');
+    o
+}
+
+/// Files dragged over / dropped on the main window (from Explorer, or TagShelf's own drag): the page
+/// gets their paths and the mouse position, and moves or copies them into the folder under the mouse.
+fn forward_drag(window: &tauri::Window, ev: &DragDropEvent) {
+    if window.label() != "main" {
+        return;
+    }
+    let Some(wv) = window.app_handle().get_webview_window("main") else { return };
+    let scale = window.scale_factor().unwrap_or(1.0);
+    let list = |paths: &Vec<std::path::PathBuf>| format!("[{}]", paths.iter().map(|p| js_str(&p.to_string_lossy())).collect::<Vec<_>>().join(","));
+    let js = match ev {
+        DragDropEvent::Enter { paths, position } => format!("window.tsNativeDrag&&tsNativeDrag('over',{},{},{})", list(paths), position.x / scale, position.y / scale),
+        DragDropEvent::Over { position } => format!("window.tsNativeDrag&&tsNativeDrag('over',null,{},{})", position.x / scale, position.y / scale),
+        DragDropEvent::Drop { paths, position } => format!("window.tsNativeDrag&&tsNativeDrag('drop',{},{},{})", list(paths), position.x / scale, position.y / scale),
+        DragDropEvent::Leave => "window.tsNativeDrag&&tsNativeDrag('leave',null,0,0)".to_string(),
+        _ => return,
+    };
+    let _ = wv.eval(&js);
 }
 
 fn show_main(app: &AppHandle, url: &str) {
@@ -43,8 +90,7 @@ fn show_main(app: &AppHandle, url: &str) {
         .title("TagShelf")
         .inner_size(1500.0, 920.0)
         .min_inner_size(900.0, 560.0)
-        .disable_drag_drop_handler() // the page does its own drag and drop (files onto folders)
-        .build();
+        .build(); // Windows drag and drop stays on: files dropped here arrive with their paths (forward_drag)
 }
 
 fn show_popup(app: &AppHandle, url: &str) {
@@ -103,6 +149,11 @@ fn main() {
     let srv_exit = srv.clone();
     let srv_keep = srv.clone();
     let app = tauri::Builder::default()
+        .on_window_event(|window, event| {
+            if let WindowEvent::DragDrop(ev) = event {
+                forward_drag(window, ev);
+            }
+        })
         .setup(move |app| {
             let handle = app.handle().clone();
             let _ = shell.app.set(handle.clone());

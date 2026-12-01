@@ -31,6 +31,8 @@ function canDropOn(dest) {
   return true;
 }
 function dropTarget(el, getPath) {
+  el.dropPath = getPath; // also used by Windows drag and drop (tsNativeDrag)
+  el.classList.add('droppable');
   el.addEventListener('dragover', (e) => {
     if (!DRAG.paths.length) return;
     DRAG.copy = e.ctrlKey;
