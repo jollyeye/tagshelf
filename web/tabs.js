@@ -217,7 +217,47 @@ function tabsUpdate() {
   renderTabs();
   const title = t.info.name + ' - TagShelf';
   if (document.title !== title) { document.title = title; clearTimeout(titleT); titleT = setTimeout(() => winDo('title', title), 150); }
+  setWindowIcon(t.info);
   saveSessionSoon();
+}
+
+// the window's icon (taskbar, Alt+Tab; the page's icon in a browser) is the tab's: the folder, or the
+// content type / tag / category badge in its colour
+let iconKey = '';
+async function setWindowIcon(info) {
+  const color = info.color || (info.icon === 'folder' ? '' : '#7c9cff');
+  const key = (info.icon || 'folder') + '|' + color;
+  if (key === iconKey) return;
+  iconKey = key;
+  const N = 64, cv = document.createElement('canvas');
+  cv.width = cv.height = N;
+  const g = cv.getContext('2d');
+  const svg = (stroke, size, width) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round">${ICONS[info.icon] || ICONS.folder}</svg>`;
+  let pic, size;
+  if (color) {
+    g.fillStyle = color;
+    g.beginPath(); g.roundRect ? g.roundRect(2, 2, N - 4, N - 4, 14) : g.rect(2, 2, N - 4, N - 4); g.fill();
+    pic = svg('#ffffff', size = 42, 2.2);
+  } else {
+    // a folder: Explorer-like yellow, filled
+    pic = svg('#c98f12', size = 62, 1.6).replace('fill="none"', 'fill="#f2c14e"');
+  }
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(pic);
+  try { await img.decode(); } catch (e) { return; }
+  if (iconKey !== key) return;
+  g.drawImage(img, (N - size) / 2, (N - size) / 2, size, size);
+  // in a browser: the page's icon
+  let link = document.querySelector('link[rel="icon"]');
+  if (!link) { link = document.createElement('link'); link.rel = 'icon'; document.head.append(link); }
+  link.href = cv.toDataURL('image/png');
+  // in the app: the window's icon, as raw RGBA pixels
+  if (WIN) {
+    const px = g.getImageData(0, 0, N, N).data;
+    let bin = '';
+    for (let i = 0; i < px.length; i += 8192) bin += String.fromCharCode.apply(null, px.subarray(i, i + 8192));
+    winDo('icon', N + ':' + btoa(bin));
+  }
 }
 
 // the main window's tabs come back next time

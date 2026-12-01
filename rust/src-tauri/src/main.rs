@@ -74,6 +74,17 @@ impl Shell for TauriShell {
                 "focus" => {
                     let _ = w.set_focus();
                 }
+                // "<size>:<base64 RGBA>": the active tab's icon, for the taskbar and Alt+Tab
+                "icon" => {
+                    if let Some((n, data)) = arg.split_once(':') {
+                        let n: u32 = n.parse().unwrap_or(0);
+                        if let Some(px) = b64_decode(data) {
+                            if n > 0 && n <= 256 && px.len() == (n * n * 4) as usize {
+                                let _ = w.set_icon(tauri::image::Image::new_owned(px, n, n));
+                            }
+                        }
+                    }
+                }
                 _ => {}
             }
         });
@@ -87,6 +98,30 @@ impl Shell for TauriShell {
             });
         }
     }
+}
+
+fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    let val = |c: u8| -> Option<u32> {
+        Some(match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        } as u32)
+    };
+    let b: Vec<u8> = s.bytes().filter(|c| *c != b'=' && !c.is_ascii_whitespace()).collect();
+    let mut out = Vec::with_capacity(b.len() * 3 / 4);
+    for chunk in b.chunks(4) {
+        let mut acc = 0u32;
+        for (i, c) in chunk.iter().enumerate() {
+            acc |= val(*c)? << (18 - 6 * i);
+        }
+        let bytes = [(acc >> 16) as u8, (acc >> 8) as u8, acc as u8];
+        out.extend_from_slice(&bytes[..chunk.len().saturating_sub(1)]);
+    }
+    Some(out)
 }
 
 /// A JavaScript string literal.
