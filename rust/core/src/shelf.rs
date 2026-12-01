@@ -43,6 +43,15 @@ fn chosen_pic(path: &str) -> Option<Pic> {
     std::fs::metadata(path).ok().filter(|m| !m.is_dir()).map(|m| pic_of(path, mtime_unix(&m)))
 }
 
+/// The picture chosen as the preview of a file or folder, if there is one and it still exists.
+pub fn preview_pic(d: &crate::store::LibData, path: &str) -> Option<Pic> {
+    let img = &d.covers.get(&file_id(path))?.image;
+    if img == "-" {
+        return None;
+    }
+    chosen_pic(img)
+}
+
 pub fn pic_of(path: &str, mtime: i64) -> Pic {
     let x = lower_ext(path);
     Pic { k: kind_of(&x).into(), p: path.into(), x, m: mtime }
@@ -155,6 +164,9 @@ struct PageFile {
     /// content type when the file is marked as a scene, story or series
     #[serde(skip_serializing_if = "String::is_empty")]
     c: String,
+    /// the preview you chose for it (a scene, story... file), shown instead of its own picture
+    #[serde(skip_serializing_if = "Option::is_none")]
+    cov: Option<Pic>,
 }
 fn is_zero_u(n: &u32) -> bool {
     *n == 0
@@ -173,7 +185,10 @@ pub fn tag_page(lib: &'static Library, name: &str) -> ApiResult<Value> {
             .files
             .values()
             .filter(|f| !f.missing && !f.isdir && f.tags.contains(&tag))
-            .map(|f| PageFile { n: f.name.clone(), p: f.path.clone(), k: f.kind.clone(), x: f.ext.clone(), s: f.size, m: f.mtime, t: f.tags.clone(), r: f.rating, a: f.added, w: 0, h: 0, c: f.ctype.clone() })
+            .map(|f| {
+                let cov = if f.ctype.is_empty() { None } else { preview_pic(&d, &f.path) };
+                PageFile { n: f.name.clone(), p: f.path.clone(), k: f.kind.clone(), x: f.ext.clone(), s: f.size, m: f.mtime, t: f.tags.clone(), r: f.rating, a: f.added, w: 0, h: 0, c: f.ctype.clone(), cov }
+            })
             .collect();
         (tag, info, files, cards(&d), d.categories.clone())
     };

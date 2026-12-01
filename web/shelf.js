@@ -803,6 +803,7 @@ function heroPic(c) {
 // a file's shape (width / height), kept within sensible limits so odd panoramas don't take over a row
 function fileRatio(f) { return f.w && f.h ? Math.max(0.35, Math.min(3.2, f.w / f.h)) : 1; }
 
+const chosenOf = (f) => (coverOverride(f) === undefined ? (f.c ? f.cov : null) : coverOverride(f));
 function fileTile(f, list, look) {
   const r = fileRatio(f);
   const dpr = window.devicePixelRatio || 1;
@@ -811,6 +812,8 @@ function fileTile(f, list, look) {
   const tile = h('div', { class: 'stile', title: f.n, dataset: { p: f.p },
     onclick: () => openViewer(f.p, list.filter((x) => x.k === 'image' || x.k === 'video' || x.k === 'audio')),
     oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); fileMenu(e.clientX, e.clientY, f); } },
+    // a scene / story file with a chosen preview shows that
+    chosenOf(f) ? coverCell({ ...chosenOf(f), big }, f.k === 'video') :
     (f.k === 'image' || f.k === 'video') ? coverCell({ p: f.p, k: f.k, x: f.x, m: f.m, big }, true) : h('div', { class: 'cc' }, h('div', { class: 'cc-ico' }, icon(f.k === 'audio' ? 'music' : 'file', 26))),
     (f.r || 0) > 0 ? h('span', { class: 'srating' }, '★'.repeat(f.r)) : null);
   if (look.v !== 'grid') {
