@@ -810,3 +810,12 @@ body.popup { --tabh: 0px; }
 .addrpop .ax { flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; padding: 0; opacity: 0; }
 .addrpop .arow:hover .ax, .addrpop .arow.on .ax { opacity: 1; }
 .addrpop .ax:hover { background: var(--line); color: var(--text); }
+
+/* tag rules: search and "already a rule" notes */
+.rfind { display: flex; align-items: center; gap: 10px; margin: 12px 0 4px; }
+.rfind .searchbox { flex: 1; max-width: 360px; }
+.rdup { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 12.5px; }
+.rdup .linkbtn { background: none; border: 0; padding: 0; color: var(--accent); cursor: pointer; font-size: 12.5px; }
+.rdup .linkbtn:hover { text-decoration: underline; }
+.rdup .rwarn { color: #e5a03a; }
+.rules .chip.hit { outline: 2px solid var(--accent); outline-offset: 1px; }

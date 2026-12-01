@@ -158,8 +158,15 @@ async function refresh(opt = {}) {
   try { r = await api(listUrl(S.path)); } catch (e) { if (!opt.silent) fail(e); return; }
   if (seq !== S.navSeq || r.path !== S.path) return;
   if (opt.silent) {
-    const sig = (arr) => arr.map((e) => e.p + '|' + e.s + '|' + e.m + '|' + (e.t || []).join(',') + '|' + (e.r || 0)).join('\n');
-    if (sig(r.entries) === sig(S.entries)) return;
+    // the same files, maybe with other tags or ratings (tagged in another window, by a rule...): update just those
+    const files = (arr) => arr.map((e) => e.p + '|' + e.s + '|' + e.m + '|' + (e.c || '')).join('\n');
+    const marks = (e) => (e.t || []).slice().sort().join(',') + '|' + (e.r || 0);
+    if (files(r.entries) === files(S.entries)) {
+      const changed = [];
+      r.entries.forEach((n, i) => { const o = S.entries[i]; if (marks(n) !== marks(o)) { o.t = n.t; o.r = n.r; changed.push(o.p); } });
+      if (changed.length) afterTagChange(changed);
+      return;
+    }
   }
   S.entries = r.entries; S.truncated = r.truncated; indexEntries(); recompute();
   if (r.relinked) toast(`${r.relinked} file${r.relinked > 1 ? 's' : ''} found again after being moved - tags restored`);
@@ -183,9 +190,33 @@ function applyTagResult(r) {
     if (e) { e.t = tags && tags.length ? tags : undefined; }
   }
 }
-function afterTagChange() {
+// After tags or ratings change on some files, only those files' tiles are updated - unless what is
+// shown changes (a filter now hides one, or grouping by tag moves it), which needs the full redraw.
+const visKey = () => S.group + '\n' + S.vis.map((e) => e.p).join('\n');
+function patchTiles(paths) {
+  for (const p of paths) {
+    const e = S.byPath.get(p);
+    const el = e && $('#content').querySelector(`[data-p="${CSS.escape(p)}"]`);
+    if (!el) continue;
+    const tg = el.querySelector('.tg, .c2');
+    if (tg) tg.replaceChildren(...tagMinis(e, el.classList.contains('lrow') ? 4 : undefined).filter(Boolean));
+    const th = el.querySelector('.thumb');
+    if (th) {
+      let st = th.querySelector('.stars');
+      if (e.r && !st) th.append(st = h('span', { class: 'stars' }));
+      if (st) { if (e.r) st.textContent = '★' + e.r; else st.remove(); }
+    }
+  }
+}
+function redrawFiles(paths) {
+  const before = paths && !S.loading ? visKey() : null;
   recompute();
-  renderContent(); renderSide(); renderFilterbar(); renderStatus();
+  if (before !== null && before === visKey() && S.group !== 'tag') patchTiles(paths);
+  else renderContent();
+}
+function afterTagChange(paths) {
+  redrawFiles(paths);
+  renderSide(); renderFilterbar(); renderStatus();
   if (typeof viewerTagsChanged === 'function') viewerTagsChanged();
 }
 async function tagPaths(paths, add, remove, label) {
@@ -197,14 +228,14 @@ async function tagPaths(paths, add, remove, label) {
     const r = await api('/api/tags/apply', { Paths: paths, Add: add, Remove: remove });
     applyTagResult(r);
   } catch (e) { fail(e); return; }
-  pushUndo(label || 'tag change', async () => { applyTagResult(await api('/api/tags/set', { Items: before })); afterTagChange(); });
-  afterTagChange();
+  pushUndo(label || 'tag change', async () => { applyTagResult(await api('/api/tags/set', { Items: before })); afterTagChange(paths); });
+  afterTagChange(paths);
   if (add.length) aiForget();
 }
 async function ratePaths(paths, rating) {
   try { await api('/api/rate', { Paths: paths, Rating: rating }); } catch (e) { fail(e); return; }
   for (const p of paths) { const e = S.byPath.get(p); if (e) e.r = rating || undefined; }
-  recompute(); renderContent(); renderSide(); renderStatus();
+  redrawFiles(paths); renderSide(); renderStatus();
 }
 
 // ---------------------------------------------------------------- filters

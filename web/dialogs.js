@@ -426,8 +426,18 @@ async function openTagRules() {
     kids.push(tagInput(ph, (vs) => save(rules.map((x, j) => (j === i ? { ...x, [key]: [...x[key], ...vs] } : x)))));
     return h('div', { class: 'rgrp' }, kids);
   };
+  // search: rules with a tag containing the text, on either side (its chips are highlighted)
+  const lc = (x) => x.toLowerCase();
+  const search = h('input', { class: 'txt small rsearch', type: 'search', placeholder: 'Search rules by tag…', spellcheck: 'false' });
+  search.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Escape' && search.value) { e.preventDefault(); search.value = ''; draw(); } });
+  search.addEventListener('input', () => draw());
+  const found = h('span', { class: 'muted rfound' });
+  const hit = (t) => { const q = lc(search.value.trim()); return !!q && lc(t).includes(q); };
   const draw = () => {
-    list.replaceChildren(...(rules.length ? rules.map((r, i) => {
+    const q = lc(search.value.trim());
+    const shown = rules.map((r, i) => [r, i]).filter(([r]) => !q || [...r.when, ...r.add].some((t) => lc(t).includes(q)));
+    found.textContent = q ? `${shown.length} of ${rules.length} rule${rules.length === 1 ? '' : 's'}` : rules.length ? `${rules.length} rule${rules.length === 1 ? '' : 's'}` : '';
+    list.replaceChildren(...(shown.length ? shown.map(([r, i]) => {
       const n = counts[i] || 0;
       return h('div', { class: 'rule' },
         h('span', { class: 'muted' }, 'When'), group(r, i, 'when', 'or', '+ or tag'),
@@ -438,21 +448,41 @@ async function openTagRules() {
           catch (e) { fail(e); }
         } }, `Apply to ${n} tagged`) : null,
         h('button', { class: 'ibtn', title: 'Delete this rule', onclick: () => save(rules.filter((_, j) => j !== i)) }, icon('trash', 15)));
-    }) : [h('p', { class: 'hint' }, 'No rules yet.')]));
+    }) : [h('p', { class: 'hint' }, q ? 'No rule uses a tag like that.' : 'No rules yet.')]));
+    for (const c of list.querySelectorAll('.chip')) c.classList.toggle('hit', hit(c.textContent.replace(/×$/, '')));
+  };
+  // while typing a new rule: say which of its tags already have rules (click to see them)
+  const dup = h('div', { class: 'rdup' });
+  const checkDup = () => {
+    const ws = split(whenIn.value), as = split(alsoIn.value);
+    const notes = [];
+    for (const w of ws) {
+      const m = rules.filter((r) => r.when.some((x) => lc(x) === lc(w)));
+      if (m.length) notes.push(h('button', { class: 'linkbtn', onclick: () => { search.value = w; draw(); } }, `“${w}” already has ${m.length} rule${m.length === 1 ? '' : 's'}`));
+    }
+    const same = ws.length && as.length && rules.find((r) => ws.every((w) => r.when.some((x) => lc(x) === lc(w))) && as.every((a) => r.add.some((x) => lc(x) === lc(a))));
+    if (same) notes.unshift(h('b', { class: 'rwarn' }, 'This rule already exists'));
+    dup.replaceChildren(...notes);
+    dup.hidden = !notes.length;
+    return !!same;
   };
   const whenIn = tagInput('When any of these is added… (tiger, monkey)', () => alsoIn.focus());
   const alsoIn = tagInput('…also add all of these (Animals, Nature)', () => addRule());
+  for (const i of [whenIn, alsoIn]) i.addEventListener('input', checkDup);
   const addRule = () => {
     const w = split(whenIn.value), a = split(alsoIn.value);
     if (!w.length || !a.length) { toast('Type tags on both sides'); (w.length ? alsoIn : whenIn).focus(); return; }
-    whenIn.value = ''; alsoIn.value = '';
+    if (checkDup()) { search.value = w[0]; draw(); toast('That rule already exists'); return; }
+    whenIn.value = ''; alsoIn.value = ''; checkDup();
     save([...rules, { when: w, add: a }]);
     whenIn.focus();
   };
-  draw();
+  draw(); checkDup();
   modal('Tag rules', h('div', {}, dl,
     h('p', { class: 'hint', style: { marginTop: 0 } }, 'Tags that always go together. When any tag on the left is added (by hand, from a download or a suggestion), all the tags on the right are added too. Separate several tags with commas. Rules can chain (tiger → big cat → animals). Removing a tag never removes the others.'),
     h('div', { class: 'row rnew' }, whenIn, h('span', { class: 'muted' }, '→'), alsoIn, h('button', { class: 'btn primary', onclick: addRule }, icon('plus', 14), 'Add rule')),
+    dup,
+    h('div', { class: 'row rfind' }, h('div', { class: 'searchbox' }, icon('search', 15), search), found),
     list), [{ label: 'Done', primary: true }], { wide: true });
   whenIn.focus();
 }
