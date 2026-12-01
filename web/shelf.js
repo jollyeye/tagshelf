@@ -508,8 +508,12 @@ function pfPass(x) {
   for (const y of pf.exc) if (t.includes(y)) return false;
   return pf.inc.every((y) => t.includes(y));
 }
-function sortFiles(list) {
-  const k = S.pageSort, dir = S.pageDesc ? -1 : 1;
+// the order settings a page uses: file pages share one; series and story pages have their own
+// (by name, 1 2 … 10, unless you pick another)
+const FILE_ORDER = { key: 'pageSort', desc: 'pageDesc', opts: PAGE_SORTS };
+const PART_ORDER = { key: 'partSort', desc: 'partDesc', opts: [['name', 'Name'], ['added', 'Date added'], ['mtime', 'Date modified']] };
+function sortFiles(list, ord = FILE_ORDER) {
+  const k = S[ord.key], dir = S[ord.desc] ? -1 : 1;
   const val = { added: (x) => x.a || 0, mtime: (x) => x.m || 0, size: (x) => x.s || 0 }[k];
   // equal values are always listed A to Z
   return list.slice().sort((a, b) => (val ? (val(a) - val(b)) * dir : collator.compare(a.n, b.n) * dir) || collator.compare(a.n, b.n));
@@ -549,10 +553,11 @@ function pageFilterBar(P, opt = {}) {
     h('span', { class: 'chip-t', title: not ? 'Showing files WITHOUT this tag - click to require it instead' : 'Showing only files WITH this tag - click to exclude it instead',
       onclick: () => { if (not) { pf.exc = pf.exc.filter((y) => y !== t); pf.inc.push(t); } else { pf.inc = pf.inc.filter((y) => y !== t); pf.exc.push(t); } redrawPage(); } }, (not ? '− ' : '+ ') + t),
     h('button', { class: 'chip-x', title: 'Remove from the filter', onclick: () => { pf.inc = pf.inc.filter((y) => y !== t); pf.exc = pf.exc.filter((y) => y !== t); redrawPage(); } }, icon('x', 11)));
-  const sortSel = h('select', { class: 'txt small', title: 'Order', onchange: (e) => { S.pageSort = e.target.value; saveSettingsSoon(); redrawPage(); } },
-    PAGE_SORTS.map(([v, l]) => h('option', { value: v, selected: v === S.pageSort }, l)));
-  const dirBtn = h('button', { class: 'ibtn', title: S.pageDesc ? 'Descending (newest / Z / biggest first) - click to reverse' : 'Ascending - click to reverse',
-    onclick: () => { S.pageDesc = !S.pageDesc; saveSettingsSoon(); redrawPage(); } }, icon(S.pageDesc ? 'down' : 'up', 16));
+  const ord = opt.order || FILE_ORDER;
+  const sortSel = h('select', { class: 'txt small', title: 'Order', onchange: (e) => { S[ord.key] = e.target.value; saveSettingsSoon(); redrawPage(); } },
+    ord.opts.map(([v, l]) => h('option', { value: v, selected: v === S[ord.key] }, l)));
+  const dirBtn = h('button', { class: 'ibtn', title: S[ord.desc] ? 'Descending (newest / Z / biggest first) - click to reverse' : 'Ascending - click to reverse',
+    onclick: () => { S[ord.desc] = !S[ord.desc]; saveSettingsSoon(); redrawPage(); } }, icon(S[ord.desc] ? 'down' : 'up', 16));
   return h('div', { class: 'pfbar' },
     h('div', { class: 'pfsearch' }, icon('search', 15), search),
     h('div', { class: 'pftags' }, pf.inc.map((t) => chip(t, false)), pf.exc.map((t) => chip(t, true)), tagIn, dl),
@@ -1176,15 +1181,13 @@ function itemPageEl() {
     h('button', { class: 'ibtn', title: 'More', onclick: (e) => { const b = e.currentTarget.getBoundingClientRect(); itemMenu(b.left, b.bottom + 4, it); } }, icon('more', 16))));
   const hero = h('div', { class: 'phero profile ctypehero', style: { '--ct': c.color } }, poster, info);
   const P = { name: '', files: r.items, lk: 'item:' + it.c, shape: 'land' };
-  const list = sortItemsByName(r.items.filter(pfPass));
-  const fixed = r.items.length ? pageFilterBar(P, { noSort: true }) : null;
+  const list = sortFiles(r.items.filter(pfPass), PART_ORDER);
+  const fixed = r.items.length ? pageFilterBar(P, { order: PART_ORDER }) : null;
   const scrolling = r.items.length
     ? h('div', {}, h('div', { class: 'shead' }, h('h3', {}, it.c === 'series' ? 'In this series' : 'Scenes'), h('em', {}, `${list.length}`)), itemsGrid(list, pageLook(P), { noParent: true }))
     : h('p', { class: 'none' }, it.d ? `Nothing inside is marked yet. Mark its subfolders (or files) as ${it.c === 'series' ? 'stories or scenes' : 'scenes'} in Files.` : 'A single file: open it with the button above.');
   return typedPage(hero, null, fixed, scrolling);
 }
-// a series lists its parts in their name order (1, 2, ... 10), unless you search
-const sortItemsByName = (l) => l.slice().sort((a, b) => collator.compare(a.p, b.p));
 
 function typedPage(hero, tabs, fixed, scrolling) {
   const scroller = h('div', { class: 'pscroll', tabindex: '-1' }, h('div', { class: 'spad' }, scrolling));

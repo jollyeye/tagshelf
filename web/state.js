@@ -7,14 +7,14 @@ const S = {
   sel: new Set(), anchor: null,
   f: defaultFilter(),
   sort: 'name', desc: false, group: 'none', folderPrev: 'mosaic', dirsFirst: true, view: 'grid', size: 190, fit: 'cover', theme: 'dark',
-  mode: 'files', categories: [], shelfSize: 190, cardSize: 180, pageLayouts: {}, imgSecs: 4, tabSort: 'shared', tabSortOnly: 'list', tabDesc: true, pageSort: 'added', pageDesc: true, catSort: 'count', catDesc: true,
+  mode: 'files', categories: [], shelfSize: 190, cardSize: 180, pageLayouts: {}, imgSecs: 4, tabSort: 'shared', tabSortOnly: 'list', tabDesc: true, pageSort: 'added', pageDesc: true, partSort: 'name', partDesc: false, catSort: 'count', catDesc: true,
   dbl: 'system', tagShow: 'names', ai: true, confirmDelete: true, welcomed: false, bgAsked: false, lastPath: '', navw: 270, sidew: 340,
   tags: [], tagMap: {}, pins: [], views: [], prefs: {}, locs: { quick: [], drives: [] }, recent: [], missing: 0,
   os: '', sep: '\\', home: '', downloads: '', autostart: false, vectors: 0,
   clip: null, undo: [], tagClip: [], rightTab: 'tags', pending: 0,
 };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session', 'addrHist'];
+const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'partSort', 'partDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session', 'addrHist'];
 // a second window keeps its place to itself: only the main window's tabs come back next time
 const WINDOW_OWN = ['session', 'lastPath', 'mode'];
 const saveSettingsSoon = debounce(() => {
