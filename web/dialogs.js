@@ -362,6 +362,8 @@ function openHelp() {
     ['F2', 'Rename (several files: batch rename)'], ['Delete', 'Move to the ' + trashWord()], ['Ctrl+C / X / V', 'Copy / cut / paste files'], ['Ctrl+Z', 'Undo (rename, move, tag changes)'],
     ['Ctrl+Shift+N', 'New folder'], ['Alt+← / → / ↑, Backspace', 'Back / forward / up'], ['Ctrl+L or F4', 'Type a folder path'], ['Ctrl+F', 'Search this folder'],
     ['F5', 'Refresh'], ['Esc', 'Clear selection, then filters'], ['Drag files onto a folder', 'Move them (hold Ctrl to copy)'], ['Type letters', 'Jump to a file by name'],
+    ['Ctrl+T / Ctrl+W', 'New tab / close tab'], ['Ctrl+Tab, Ctrl+PageDown / PageUp', 'Next / previous tab'], ['Ctrl+Shift+T', 'Reopen the tab you closed'],
+    ['Ctrl+N', 'New window'], ['Middle-click a folder or page', 'Open it in a tab behind this one'], ['Drag a tab down', 'Move it to a new window'],
   ];
   modal('Keyboard shortcuts', h('table', { class: 'tbl' }, rows.map(([k, d]) => h('tr', {}, h('td', {}, h('kbd', {}, k)), h('td', {}, d)))), [{ label: 'Close', primary: true }], { wide: true });
 }

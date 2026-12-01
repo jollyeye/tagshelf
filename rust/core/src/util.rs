@@ -437,3 +437,16 @@ pub fn home_dir() -> Option<String> {
 pub fn default_downloads() -> String {
     home_dir().map(|h| join(&h, "Downloads")).unwrap_or_default()
 }
+
+/// Percent-encodes a value for a URL query.
+pub fn url_encode(s: &str) -> String {
+    let mut o = String::with_capacity(s.len() * 3);
+    for b in s.bytes() {
+        if b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.' | b'~') {
+            o.push(b as char);
+        } else {
+            o.push_str(&format!("%{b:02X}"));
+        }
+    }
+    o
+}

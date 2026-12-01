@@ -31,6 +31,17 @@ pub trait Shell: Send + Sync {
     }
     /// Starts a real drag with these files (out to Explorer, the desktop, a browser...).
     fn start_drag(&self, _paths: Vec<String>) {}
+    /// Whether windows have no Windows title bar (the page draws tabs and the window buttons).
+    fn custom_frame(&self) -> bool {
+        false
+    }
+    /// Another window (its own tabs) showing this address. Returns false when not possible (then the
+    /// page opens the address itself).
+    fn new_window(&self, _url: &str) -> bool {
+        false
+    }
+    /// minimize / maximize (toggle) / close / drag (move with the mouse) / title (to `arg`) for a window.
+    fn window_do(&self, _label: &str, _action: &str, _arg: &str) {}
 }
 
 pub struct Server {
@@ -101,8 +112,11 @@ impl Server {
         }
         let t = url.q("t");
         if !t.is_empty() && (url.path == "/" || url.path == "/popup.html") && ct_eq(&t, &self.token) {
+            // the other parameters (the window's name, the tab to open) stay in the address
+            let rest: Vec<String> = url.query.iter().filter(|(k, _)| k != "t").map(|(k, v)| format!("{}={}", crate::util::url_encode(k), crate::util::url_encode(v))).collect();
+            let to = if rest.is_empty() { url.path.clone() } else { format!("{}?{}", url.path, rest.join("&")) };
             return Some(
-                redirect(303, &url.path).with_header(hdr("Set-Cookie", &format!("tagshelf={}; Path=/; HttpOnly; SameSite=Strict", self.token))),
+                redirect(303, &to).with_header(hdr("Set-Cookie", &format!("tagshelf={}; Path=/; HttpOnly; SameSite=Strict", self.token))),
             );
         }
         match cookie(req, "tagshelf") {
@@ -162,6 +176,21 @@ impl Server {
                     q.store(true, Ordering::SeqCst);
                 });
                 Ok(ok())
+            }
+            // windows: buttons and moving for the page's own title bar, and opening more windows
+            ("POST", "/api/win") => {
+                self.shell.window_do(&args.str("W"), &args.str("Action"), &args.str("Arg"));
+                Ok(ok())
+            }
+            ("POST", "/api/win/new") => {
+                let mut u = self.url();
+                let open = args.str("Open");
+                if !open.is_empty() {
+                    u.push_str("&open=");
+                    u.push_str(&url_encode(&open));
+                }
+                let done = self.shell.new_window(&u);
+                Ok(json!({"url": u, "opened": done}))
             }
             ("POST", "/api/show") => {
                 self.shell.show(&self.url());
@@ -392,7 +421,7 @@ impl Server {
             let d = self.lib.r();
             json!({
                 "pins": d.pins, "views": d.views, "settings": d.settings, "prefs": d.prefs,
-                "recent": d.recent, "missing": missing, "categories": d.categories, "rev": d.rev, "nativeDrag": self.shell.native_drag(),
+                "recent": d.recent, "missing": missing, "categories": d.categories, "rev": d.rev, "nativeDrag": self.shell.native_drag(), "frame": self.shell.custom_frame(),
                 "os": if IS_WIN { "windows" } else if cfg!(target_os = "macos") { "darwin" } else { "linux" },
                 "sep": SEP.to_string(), "version": APP_VERSION, "downloads": default_downloads(),
             })
@@ -438,7 +467,9 @@ impl Server {
         thumbs::warm(&self.data_dir, warm);
         let parent = dir_name(&p);
         let parent = if parent == p { String::new() } else { parent };
-        Ok(json!({"path": p, "parent": parent, "entries": entries, "truncated": trunc, "relinked": relinked}))
+        // the folder's own mark (scene, series...) for the tab's icon
+        let selfc = self.lib.lookup(&p).map(|f| f.ctype).unwrap_or_default();
+        Ok(json!({"path": p, "parent": parent, "entries": entries, "truncated": trunc, "relinked": relinked, "selfc": selfc}))
     }
 
     /// "tag:<name>": every file and folder that carries a tag, on any drive, from the library (no scan).

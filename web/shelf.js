@@ -38,6 +38,7 @@ async function setMode(m, opt = {}) {
     renderNav();
     if (changed && !opt.noRefresh) refresh({ silent: true });
     $('#content').focus({ preventScroll: true });
+    tabsUpdate();
   }
 }
 
@@ -107,18 +108,19 @@ const shelfRefreshSoon = debounce(shelfRefresh, 400);
 function shelfNavItems() {
   const kids = [];
   const row = (ic, label, on, fn, extra = {}) => h('div', { class: 'nrow' + (on ? ' active' : ''), onclick: fn, ...extra }, ic, h('span', { class: 'nlabel' }, label), extra.count != null ? h('span', { class: 'ncount' }, extra.count) : null);
-  kids.push(row(icon('home', 16), 'Home', SH.view === 'home', shelfHome));
+  kids.push(row(icon('home', 16), 'Home', SH.view === 'home', shelfHome, { dataset: { home: '1' }, oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, tabItems({ mode: 'shelf', view: 'home' })); } }));
   const tc = (SH.home && SH.home.types) || {};
   kids.push(h('div', { class: 'nsec' }, 'Content'));
   for (const c of CT_ORDER) {
-    kids.push(h('div', { class: 'nrow ctrow-n' + (SH.view === 'type' && SH.ctype === c ? ' active' : ''), style: { '--ct': CT[c].color }, dataset: { ctype: c }, onclick: () => shelfType(c) },
+    kids.push(h('div', { class: 'nrow ctrow-n' + (SH.view === 'type' && SH.ctype === c ? ' active' : ''), style: { '--ct': CT[c].color }, dataset: { ctype: c }, onclick: () => shelfType(c),
+      oncontextmenu: (e) => { e.preventDefault(); menu(e.clientX, e.clientY, [{ label: 'Open', icon: CT[c].icon, fn: () => shelfType(c) }, ...tabItems({ mode: 'shelf', view: 'type', ctype: c })]); } },
       h('span', { class: 'ctico' }, icon(CT[c].icon, 14)), h('span', { class: 'nlabel' }, CT[c].many), h('span', { class: 'ncount' }, tc[c] || 0)));
   }
   kids.push(h('div', { class: 'nsec' }, 'Categories', h('button', { class: 'ibtn', title: 'New category', style: { width: '22px', height: '22px' }, onclick: () => newCategory() }, icon('plus', 13))));
   const home = SH.home || { categories: [], uncategorized: [] };
   for (const c of S.categories || []) {
     const n = ((home.categories.find((x) => x.id === c.id) || {}).tags || []).length;
-    kids.push(h('div', { class: 'nrow' + (SH.view === 'cat' && SH.cat === c.id ? ' active' : ''), onclick: () => shelfCategory(c.id),
+    kids.push(h('div', { class: 'nrow' + (SH.view === 'cat' && SH.cat === c.id ? ' active' : ''), dataset: { cat: c.id }, onclick: () => shelfCategory(c.id),
       oncontextmenu: (e) => { e.preventDefault(); categoryMenu(e.clientX, e.clientY, c); } },
       h('span', { class: 'cdot', style: { background: c.color } }), h('span', { class: 'nlabel' }, c.name), h('span', { class: 'ncount' }, n)));
   }
@@ -164,6 +166,7 @@ async function setTagCategory(names, id, quiet) {
 function categoryMenu(x, y, c) {
   menu(x, y, [
     { label: 'Open', icon: 'grid', fn: () => shelfCategory(c.id) },
+    ...tabItems({ mode: 'shelf', view: 'cat', cat: c.id }),
     { label: 'Rename…', icon: 'edit', fn: async () => {
       const n = await prompt('Rename category', 'Name', c.name);
       if (n == null || !n.trim()) return;
@@ -226,6 +229,7 @@ function tagMenu(x, y, name) {
   const t = S.tagMap[name];
   const cur = t && t.category || '';
   const items = [{ label: 'Open tag page', icon: 'grid', fn: () => setMode('shelf', { tag: name }) },
+    ...tabItems({ mode: 'shelf', view: 'tag', tag: name }),
     { label: 'Show everything with this tag in Files', icon: 'folder', fn: () => showTagEverywhere(name) }, '-'];
   for (const c of S.categories || []) items.push({ label: (c.id === cur ? '✓ ' : '') + 'Category: ' + c.name, fn: () => setTagCategory([name], c.id) });
   if (cur) items.push({ label: 'No category', fn: () => setTagCategory([name], '') });
@@ -263,6 +267,7 @@ function renderShelf() {
   root.replaceChildren(
     h('div', { class: 'sbody' + (paged ? ' tagview' : ''), tabindex: '-1', title: '' },
       paged ? body : h('div', {}, h('div', { class: 'sbar' }, back('sback'), search), body)));
+  if (typeof tabsUpdate === 'function') tabsUpdate();
 }
 
 // fold the banner into a slim bar while the files below are scrolled (and only when there is enough
@@ -1017,11 +1022,18 @@ function openItem(it) {
   else api('/api/open', { Path: it.p }).catch(fail); // a PDF, an HTML page...: its own app
 }
 
+// where a tile leads, when that is a place a tab can show: a series' or story's page, or a plain folder
+function itemLoc(it) {
+  if (opensPage(it) || (it.c === 'series' && it.d)) return { mode: 'shelf', view: 'item', item: it.p, name: it.n, c: it.c };
+  if (!it.c && it.d) return locOfFolder(it.p);
+  return null;
+}
 function itemMenu(x, y, it) {
   const e = { p: it.p, d: it.d, c: it.c, k: it.k, x: it.x, n: it.n, t: it.t };
   menu(x, y, [
     { label: !it.c ? 'Open folder' : it.c === 'game' ? 'Launch' : opensPage(it) || it.c === 'series' ? 'Open' : (it.d || it.k === 'image' || it.k === 'video') ? 'Play' : 'Open', icon: !it.c ? 'folder' : opensPage(it) ? CT[it.c].icon : 'play', fn: () => openItem(it) },
     opensPage(it) && it.c === 'story' ? { label: 'Play the whole story', icon: 'play', fn: () => openPlayer(it.p) } : null,
+    ...(itemLoc(it) ? tabItems(itemLoc(it)) : []),
     it.c === 'game' && it.d ? { label: 'Choose what to launch…', icon: 'gamepad', fn: () => chooseGameProgram(it) } : null,
     it.d && it.c === 'story' && !opensPage(it) ? { label: 'Open story page', icon: 'book', fn: () => openItemPage(it.p) } : null,
     it.parent ? { label: 'Go to ' + CT[it.parent.c].label.toLowerCase() + ' “' + it.parent.n + '”', icon: CT[it.parent.c].icon, fn: () => openItemPage(it.parent.p) } : null,
@@ -1043,7 +1055,8 @@ function itemTile(it, look, opt = {}) {
   const pic = it.cover ? coverCell({ ...it.cover, big: (S.shelfSize || 190) * (window.devicePixelRatio || 1) > 300 }, it.cover.k === 'video')
     : h('div', { class: 'cc' }, h('div', { class: 'cc-ico' }, icon(it.d ? c.icon : 'file', 34), it.d ? null : h('em', {}, (it.x || '').replace('.', '').toUpperCase())));
   const playable = !!it.c && (it.c === 'game' || (it.c !== 'series' && (it.d || it.k === 'image' || it.k === 'video')));
-  const tile = h('div', { class: 'stile itile ct-' + it.c + (it.d ? ' stack' : ''), style: { '--ct': c.color }, title: it.n, dataset: { p: it.p, ct: it.c },
+  const loc = itemLoc(it);
+  const tile = h('div', { class: 'stile itile ct-' + it.c + (it.d ? ' stack' : ''), style: { '--ct': c.color }, title: it.n, dataset: loc ? { p: it.p, ct: it.c, tabloc: JSON.stringify(loc) } : { p: it.p, ct: it.c },
     onclick: () => openItem(it), oncontextmenu: (e) => { e.preventDefault(); e.stopPropagation(); itemMenu(e.clientX, e.clientY, it); } },
     pic,
     h('span', { class: 'ctb' }, icon(c.icon, 12), h('span', {}, c.label)),

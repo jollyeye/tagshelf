@@ -52,6 +52,7 @@ function onKey(e) {
     return;
   }
   if (viewerOpen()) { if (!typing && viewerKey(e)) e.preventDefault(); return; }
+  if (tabKey(e)) { e.preventDefault(); return; }
   if (e.ctrlKey && !e.shiftKey && !e.altKey && (e.key === '1' || e.key === '2')) { setMode(e.key === '1' ? 'files' : 'shelf'); e.preventDefault(); return; }
   if (e.key === 'F1') { openHelp(); e.preventDefault(); return; }
   if (typing) return;
@@ -107,12 +108,19 @@ async function init() {
   }
   try { S.locs = await api('/api/locations'); } catch (e) { S.locs = { quick: [], drives: [] }; }
   initGutters();
+  initTitleBar();
   renderAll();
+  // a window opened for a tab, or the main window with tabs from last time: the tabs say where to go
+  const restoring = QS.get('open') || (isMainWindow() && S.session && (S.session.tabs || []).length);
   const start = await pickStartFolder();
-  await go(start, { initial: true });
-  if (S.error && start !== S.home && S.home) await go(S.home, { initial: true });
-  if (S.mode === 'shelf') setMode('shelf');
-  if (!S.welcomed) openWelcome(); else if (!S.bgAsked) openBackgroundAsk();
+  if (!restoring) {
+    await go(start, { initial: true });
+    if (S.error && start !== S.home && S.home) await go(S.home, { initial: true });
+    if (S.mode === 'shelf') await setMode('shelf');
+  }
+  await initTabs();
+  if (!S.path) { await go(start, { initial: true }); if (S.error && start !== S.home && S.home) await go(S.home, { initial: true }); }
+  if (isMainWindow()) { if (!S.welcomed) openWelcome(); else if (!S.bgAsked) openBackgroundAsk(); }
 
   // keep in touch with the program, and notice changes made outside of it
   api('/api/ping').catch(() => {});

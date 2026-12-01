@@ -95,6 +95,7 @@ function treeMenu(e, node) {
   const pinned = S.pins.some((p) => samePathUI(p, node.path));
   menu(e.clientX, e.clientY, [
     { label: 'Open', icon: 'folder', fn: () => go(node.path) },
+    ...tabItems(locOfFolder(node.path)),
     { label: 'Show in Explorer', icon: 'ext', fn: () => api('/api/open', { Path: node.path, Reveal: true }).catch(fail) },
     '-',
     { label: pinned ? 'Unpin from quick access' : 'Pin to quick access', icon: 'pin', fn: () => pinFolder(node.path, !pinned) },
@@ -135,7 +136,7 @@ function treeNode(node, depth) {
 
 function quickRow(item) {
   const row = h('div', {
-    class: 'trow' + (samePathUI(item.path, S.path) ? ' active' : ''), onclick: () => go(item.path), title: item.path,
+    class: 'trow' + (samePathUI(item.path, S.path) ? ' active' : ''), dataset: { path: item.path }, onclick: () => go(item.path), title: item.path,
     oncontextmenu: (e) => treeMenu(e, item),
   }, h('span', { class: 'chev empty' }, icon('chevR', 14)), icon(item.icon, 16), h('span', { class: 'tn' }, item.name));
   dropTarget(row, () => item.path);

@@ -520,6 +520,8 @@ function entryMenu(x, y) {
   const pinned = one && one.d && S.pins.some((p) => samePathUI(p, one.p));
   menu(x, y, [
     one ? { label: one.d ? 'Open folder' : 'Open', icon: one.d ? 'folder' : 'ext', key: 'Enter', fn: () => openEntry(one) } : null,
+    ...(one && one.d ? tabItems(locOfFolder(one.p)) : []),
+    one && !one.d && isTagView() ? tabItems(locOfFolder(dirOf(one.p)), 'its folder')[0] : null,
     media ? { label: 'Preview', icon: 'eye', key: 'Space', fn: previewSel } : null,
     one && isMedia(one) ? { label: 'Find similar images', icon: 'sparkle', fn: () => openSimilar(one) } : null,
     { label: 'Show in Explorer', icon: 'ext', fn: () => api('/api/open', { Path: (one || es[0]).p, Reveal: true }).catch(fail) },
@@ -551,6 +553,7 @@ function emptyMenu(x, y) {
     '-',
     { label: 'Select all', key: 'Ctrl+A', fn: selectAll },
     { label: 'Refresh', icon: 'refresh', key: 'F5', fn: () => refresh() },
+    { label: 'Duplicate tab', icon: 'copy', fn: () => newTab() },
     { label: 'Show in Explorer', icon: 'ext', fn: () => api('/api/open', { Path: S.path }).catch(fail) },
     { label: 'Suggest tags for the untagged files here…', icon: 'sparkle', fn: () => openReview() },
     { label: 'Find scenes, stories and series by name…', icon: 'film', fn: () => openTypeFinder(S.path) },

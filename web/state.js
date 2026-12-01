@@ -14,9 +14,12 @@ const S = {
   clip: null, undo: [], tagClip: [], rightTab: 'tags', pending: 0,
 };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab'];
+const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session'];
+// a second window keeps its place to itself: only the main window's tabs come back next time
+const WINDOW_OWN = ['session', 'lastPath', 'mode'];
 const saveSettingsSoon = debounce(() => {
-  const o = {}; for (const k of SAVED) o[k] = S[k];
+  const o = {}, main = typeof isMainWindow !== 'function' || isMainWindow();
+  for (const k of SAVED) if (main || !WINDOW_OWN.includes(k)) o[k] = S[k];
   api('/api/settings', o).catch(() => {});
 }, 600);
 
@@ -33,7 +36,7 @@ async function loadState() {
   setTags(st.tags);
   S.categories = st.categories || [];
   Object.assign(S, { pins: st.pins || [], views: st.views || [], prefs: st.prefs || {}, recent: st.recent || [], missing: st.missing || 0,
-    os: st.os, sep: st.sep, nativeDrag: !!st.nativeDrag, home: st.home || '', downloads: st.downloads || '', autostart: !!st.autostart, vectors: st.vectors || 0, pending: st.pending || 0 });
+    os: st.os, sep: st.sep, nativeDrag: !!st.nativeDrag, frame: !!st.frame, home: st.home || '', downloads: st.downloads || '', autostart: !!st.autostart, vectors: st.vectors || 0, pending: st.pending || 0 });
   applyLook();
 }
 function applyLook() {
@@ -107,7 +110,7 @@ async function go(path, opt = {}) {
   S.loading = false;
   const changedFolder = r.path !== S.path;
   if (opt.push !== false && changedFolder) { S.hist = S.hist.slice(0, S.hi + 1); S.hist.push(r.path); S.hi = S.hist.length - 1; }
-  S.path = r.path; S.parent = r.parent; S.entries = r.entries; S.truncated = r.truncated; S.offline = r.offline || 0;
+  S.path = r.path; S.parent = r.parent; S.entries = r.entries; S.truncated = r.truncated; S.offline = r.offline || 0; S.selfC = r.selfc || '';
   indexEntries();
   if (!opt.keepSel) { S.sel.clear(); S.anchor = null; }
   if (opt.select) { for (const p of [].concat(opt.select)) if (S.byPath.has(p)) S.sel.add(p); S.anchor = [].concat(opt.select)[0]; }
@@ -119,6 +122,7 @@ async function go(path, opt = {}) {
   if (changedFolder) { $('#content').scrollTop = 0; if (!isTagView(r.path)) revealInTree(r.path); }
   if (opt.select) scrollToSelected();
   if (typeof onFolderLoaded === 'function') onFolderLoaded();
+  if (typeof tabsUpdate === 'function') tabsUpdate();
 }
 const goBack = () => { if (S.hi > 0) { S.hi--; go(S.hist[S.hi], { push: false }); } };
 const goForward = () => { if (S.hi < S.hist.length - 1) { S.hi++; go(S.hist[S.hi], { push: false }); } };

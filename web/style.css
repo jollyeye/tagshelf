@@ -24,7 +24,7 @@ svg { display: block; }
 ::-webkit-scrollbar-track { background: transparent; }
 .muted { color: var(--muted); }
 
-#app { display: grid; grid-template-columns: var(--navw, 270px) minmax(0, 1fr) var(--sidew, 340px); height: 100vh; }
+#app { display: grid; grid-template-columns: var(--navw, 270px) minmax(0, 1fr) var(--sidew, 340px); height: calc(100vh - var(--tabh)); }
 
 /* ---------- buttons & inputs ---------- */
 .ibtn { background: none; border: 0; color: var(--muted); border-radius: 7px; width: 30px; height: 30px; display: inline-flex; align-items: center; justify-content: center; flex: none; }
@@ -207,7 +207,7 @@ input[type=checkbox] { accent-color: var(--accent); width: 15px; height: 15px; }
 .vrow span { flex: 1; }
 
 /* ---------- viewer ---------- */
-#viewer { position: fixed; inset: 0; z-index: 50; background: #08090d; display: flex; flex-direction: column; color: #e7e9ef; }
+#viewer { position: fixed; inset: var(--tabh) 0 0 0; z-index: 50; background: #08090d; display: flex; flex-direction: column; color: #e7e9ef; }
 /* the viewer is always dark: give everything inside it dark colours, whatever the app theme */
 #viewer { --bg: #0d1016; --panel: #141821; --elev: #1c2029; --elev2: #262b38; --line: #2e3445; --text: #e9ecf3; --muted: #a3acc0; color-scheme: dark; }
 #viewer .chip, #viewer .chip .chip-t { color: var(--text); }
@@ -282,7 +282,7 @@ kbd { font: inherit; font-size: 11px; background: var(--bg); border: 1px solid v
 .tile.drop .thumb, .lrow.drop { outline: 3px solid var(--accent); outline-offset: -3px; }
 .marquee { position: fixed; z-index: 4; border: 1px solid var(--accent); background: color-mix(in srgb, var(--accent) 18%, transparent); pointer-events: none; }
 #content.busy { opacity: .55; pointer-events: none; }
-.gutter { position: fixed; top: 0; bottom: 0; width: 7px; cursor: col-resize; z-index: 6; }
+.gutter { position: fixed; top: var(--tabh); bottom: 0; width: 7px; cursor: col-resize; z-index: 6; }
 .gutter:hover, body.resizing .gutter { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 body.resizing { user-select: none; cursor: col-resize; }
 .sp { flex: 1; }
@@ -634,7 +634,7 @@ select.txt.small { padding: 3px 6px; font-size: 12.5px; height: auto; }
 .ttabnote .ibtn { margin-left: auto; }
 
 /* ---------------------------------------------------------------- the scene / story player */
-#player { position: fixed; inset: 0; z-index: 60; background: #050608; color: #eef0f5; display: flex; flex-direction: column; outline: none; color-scheme: dark;
+#player { position: fixed; inset: var(--tabh) 0 0 0; z-index: 60; background: #050608; color: #eef0f5; display: flex; flex-direction: column; outline: none; color-scheme: dark;
   --text: #eef0f5; --muted: #a3acc0; --elev: #1c2029; --elev2: #262b38; --line: #2e3445; }
 #player .ibtn { color: #d5d9e3; }
 #player .ibtn:hover { background: rgba(255,255,255,.12); }
@@ -743,3 +743,38 @@ body:has(#player) #toast { bottom: 120px; pointer-events: none; }
 .rule .sp { flex: 1; }
 .chip.ruled { border-style: dashed; opacity: .85; }
 #content.dropbg { outline: 2px dashed var(--accent); outline-offset: -6px; }
+
+/* ---------------------------------------------------------------- title bar with tabs */
+:root { --tabh: 38px; }
+body.popup { --tabh: 0px; }
+#tabbar { height: var(--tabh); display: flex; align-items: flex-end; gap: 2px; padding: 0 0 0 8px; background: color-mix(in srgb, var(--bg) 70%, #000); border-bottom: 1px solid var(--line); user-select: none; overflow: clip; position: relative; z-index: 55; }
+:root[data-theme="light"] #tabbar { background: color-mix(in srgb, var(--bg) 88%, #000); }
+.wtab { --tc: var(--muted); display: flex; align-items: center; gap: 7px; height: 31px; min-width: 44px; max-width: 220px; flex: 0 1 200px; padding: 0 6px 0 11px; border-radius: 9px 9px 0 0; color: var(--muted); cursor: default; position: relative; border: 1px solid transparent; border-bottom: 0; }
+#tabbar.many .wtab { flex-basis: 150px; }
+.wtab:hover { background: color-mix(in srgb, var(--elev) 60%, transparent); color: var(--text); }
+.wtab.on { background: var(--bg); color: var(--text); border-color: var(--line); margin-bottom: -1px; height: 32px; }
+.wtab.on::before { content: ""; position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 0 0 2px 2px; background: var(--tc); }
+.wtab:not(.on) + .wtab:not(.on)::after { content: ""; position: absolute; left: -2px; top: 9px; bottom: 9px; width: 1px; background: var(--line); }
+.wtab:hover + .wtab::after, .wtab:hover::after { display: none; }
+.wtico { display: grid; place-items: center; flex: none; color: var(--muted); }
+.wtico.col { width: 18px; height: 18px; border-radius: 5px; background: var(--tc); color: #fff; }
+.wtico.folder { color: #e3b341; }
+:root[data-theme="light"] .wtico.folder { color: #c9961a; }
+.wtname { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 12.5px; }
+.wtx { flex: none; width: 20px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--muted); font-size: 16px; line-height: 1; display: grid; place-items: center; padding: 0; opacity: 0; }
+.wtab:hover .wtx, .wtab.on .wtx { opacity: 1; }
+.wtx:hover { background: var(--elev2); color: var(--text); }
+.wtab.dragging { z-index: 3; background: var(--elev); color: var(--text); box-shadow: 0 6px 18px rgba(0,0,0,.35); transition: none; }
+.wtab.tearing { opacity: .7; outline: 1px dashed var(--accent); }
+.wtnew { flex: none; width: 30px; height: 28px; margin: 0 0 2px 4px; border: 0; border-radius: 8px; background: none; color: var(--muted); display: grid; place-items: center; align-self: center; }
+.wtnew:hover { background: var(--elev); color: var(--text); }
+.wtspace { flex: 1 0 40px; align-self: stretch; }
+.wbtns { display: flex; align-self: stretch; flex: none; }
+.wb { width: 46px; border: 0; background: none; color: var(--text); display: grid; place-items: center; padding: 0; border-radius: 0; }
+.wb:hover { background: color-mix(in srgb, var(--text) 10%, transparent); }
+.wb.close:hover { background: #e81123; color: #fff; }
+.wb i { display: block; position: relative; width: 10px; height: 10px; }
+.wb-min::before { content: ""; position: absolute; left: 0; right: 0; top: 5px; height: 1px; background: currentColor; }
+.wb-max { border: 1px solid currentColor; box-sizing: border-box; }
+.wb-x::before, .wb-x::after { content: ""; position: absolute; left: -2px; right: -2px; top: 4.5px; height: 1px; background: currentColor; transform: rotate(45deg); }
+.wb-x::after { transform: rotate(-45deg); }

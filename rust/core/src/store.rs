@@ -952,10 +952,24 @@ impl Library {
         self.touch(&mut d);
     }
 
+    /// Settings are merged key by key (several windows each send what they own), and saving them does
+    /// not count as a library change, so other windows do not reload their files for it.
     pub fn set_settings(&'static self, raw: Value) {
         let mut d = self.w();
-        d.settings = Some(raw);
-        self.touch(&mut d);
+        match (d.settings.as_mut(), raw) {
+            (Some(Value::Object(old)), Value::Object(new)) => {
+                for (k, v) in new {
+                    old.insert(k, v);
+                }
+            }
+            (_, raw) => d.settings = Some(raw),
+        }
+        drop(d);
+        self.saver.schedule(move || {
+            if let Err(e) = self.flush() {
+                log::warn(&format!("save failed: {e}"));
+            }
+        });
     }
 
     pub fn set_pin(&'static self, path: &str, on: bool) {

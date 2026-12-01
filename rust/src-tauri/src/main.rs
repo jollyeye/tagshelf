@@ -32,6 +32,52 @@ impl Shell for TauriShell {
     fn native_drag(&self) -> bool {
         cfg!(windows)
     }
+    fn custom_frame(&self) -> bool {
+        true
+    }
+    /// Another window with its own tabs.
+    fn new_window(&self, url: &str) -> bool {
+        let Some(app) = self.app.get() else { return false };
+        let (a, u) = (app.clone(), url.to_string());
+        let _ = app.run_on_main_thread(move || {
+            let n = NEXT_WINDOW.fetch_add(1, Ordering::SeqCst);
+            build_window(&a, &format!("w{n}"), &u, 1300.0, 850.0);
+        });
+        true
+    }
+    /// The page draws the title bar (tabs and window buttons): it asks for these.
+    fn window_do(&self, label: &str, action: &str, arg: &str) {
+        let Some(app) = self.app.get() else { return };
+        let (a, l, act, arg) = (app.clone(), label.to_string(), action.to_string(), arg.to_string());
+        let _ = app.run_on_main_thread(move || {
+            let Some(w) = a.get_webview_window(&l) else { return };
+            match act.as_str() {
+                "minimize" => {
+                    let _ = w.minimize();
+                }
+                "maximize" => {
+                    if w.is_maximized().unwrap_or(false) {
+                        let _ = w.unmaximize();
+                    } else {
+                        let _ = w.maximize();
+                    }
+                }
+                "close" => {
+                    let _ = w.close();
+                }
+                "drag" => {
+                    let _ = w.start_dragging();
+                }
+                "title" => {
+                    let _ = w.set_title(&arg);
+                }
+                "focus" => {
+                    let _ = w.set_focus();
+                }
+                _ => {}
+            }
+        });
+    }
     /// A real Windows drag (to Explorer, the desktop, a browser...): runs on the window's thread while
     /// the mouse button is held.
     fn start_drag(&self, paths: Vec<String>) {
@@ -62,10 +108,10 @@ fn js_str(s: &str) -> String {
 /// Files dragged over / dropped on the main window (from Explorer, or TagShelf's own drag): the page
 /// gets their paths and the mouse position, and moves or copies them into the folder under the mouse.
 fn forward_drag(window: &tauri::Window, ev: &DragDropEvent) {
-    if window.label() != "main" {
+    if window.label() == "popup" {
         return;
     }
-    let Some(wv) = window.app_handle().get_webview_window("main") else { return };
+    let Some(wv) = window.app_handle().get_webview_window(window.label()) else { return };
     let scale = window.scale_factor().unwrap_or(1.0);
     let list = |paths: &Vec<std::path::PathBuf>| format!("[{}]", paths.iter().map(|p| js_str(&p.to_string_lossy())).collect::<Vec<_>>().join(","));
     let js = match ev {
@@ -78,6 +124,8 @@ fn forward_drag(window: &tauri::Window, ev: &DragDropEvent) {
     let _ = wv.eval(&js);
 }
 
+static NEXT_WINDOW: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(2);
+
 fn show_main(app: &AppHandle, url: &str) {
     if let Some(w) = app.get_webview_window("main") {
         let _ = w.show();
@@ -85,12 +133,22 @@ fn show_main(app: &AppHandle, url: &str) {
         let _ = w.set_focus();
         return;
     }
-    let Ok(u) = url.parse() else { return };
-    let _ = WebviewWindowBuilder::new(app, "main", WebviewUrl::External(u))
+    build_window(app, "main", url, 1500.0, 920.0);
+}
+
+/// A TagShelf window: no Windows title bar (the page shows its tabs and the window buttons there);
+/// the page learns its window's name from `w=`. Windows drag and drop stays on: files dropped here
+/// arrive with their paths (forward_drag).
+fn build_window(app: &AppHandle, label: &str, url: &str, w: f64, h: f64) {
+    let full = format!("{url}&w={label}");
+    let Ok(u) = full.parse() else { return };
+    let _ = WebviewWindowBuilder::new(app, label, WebviewUrl::External(u))
         .title("TagShelf")
-        .inner_size(1500.0, 920.0)
+        .inner_size(w, h)
         .min_inner_size(900.0, 560.0)
-        .build(); // Windows drag and drop stays on: files dropped here arrive with their paths (forward_drag)
+        .decorations(false)
+        .focused(true)
+        .build();
 }
 
 fn show_popup(app: &AppHandle, url: &str) {
