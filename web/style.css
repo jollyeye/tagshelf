@@ -782,3 +782,20 @@ body.popup { --tabh: 0px; }
 .wb-max { border: 1px solid currentColor; box-sizing: border-box; }
 .wb-x::before, .wb-x::after { content: ""; position: absolute; left: -2px; right: -2px; top: 4.5px; height: 1px; background: currentColor; transform: rotate(45deg); }
 .wb-x::after { transform: rotate(-45deg); }
+
+/* ---- banners with a picture: readable in both themes. Dark theme: a dark wash and white text;
+   light theme: a light wash and dark text. Category, buttons and "…" sit on the same frosted chips. ---- */
+.phero.banner, .phero.profile.withbanner { --scrim: 10, 12, 16; --on: #fff; --on2: #d3d8e6; --glass: rgba(0, 0, 0, .38); --glass2: rgba(0, 0, 0, .55); --glassb: rgba(255, 255, 255, .25); }
+[data-theme="light"] .phero.banner, [data-theme="light"] .phero.profile.withbanner { --scrim: 243, 244, 248; --on: #12151d; --on2: #3a4254; --glass: rgba(255, 255, 255, .66); --glass2: rgba(255, 255, 255, .9); --glassb: rgba(0, 0, 0, .14); }
+.phero.banner .bshade { background: linear-gradient(90deg, rgba(var(--scrim), .9) 0%, rgba(var(--scrim), .5) 45%, rgba(var(--scrim), .1) 100%), linear-gradient(transparent 50%, var(--bg)); }
+.phero.profile.withbanner .bshade { background: linear-gradient(90deg, rgba(var(--scrim), .85) 0%, rgba(var(--scrim), .45) 50%, rgba(var(--scrim), .1) 100%), linear-gradient(transparent 45%, var(--bg)); }
+.phero.banner .pinfo, .phero.profile.withbanner .pinfo { color: var(--on); }
+.phero.banner .pstats, .phero.profile.withbanner .pstats { color: var(--on2); }
+.phero.banner .catchip, .phero.profile.withbanner .catchip,
+.phero.banner .pacts .btn:not(.primary), .phero.profile.withbanner .pacts .btn:not(.primary),
+.phero.banner .pacts .ibtn, .phero.profile.withbanner .pacts .ibtn { background: var(--glass); color: var(--on); border: 1px solid var(--glassb); backdrop-filter: blur(8px); }
+.phero.banner .pacts .btn:not(.primary), .phero.profile.withbanner .pacts .btn:not(.primary) { border-radius: 20px; }
+.phero.banner .pacts .ibtn, .phero.profile.withbanner .pacts .ibtn { width: 34px; height: 30px; border-radius: 20px; }
+.phero.banner .catchip:hover, .phero.profile.withbanner .catchip:hover,
+.phero.banner .pacts .btn:not(.primary):hover, .phero.profile.withbanner .pacts .btn:not(.primary):hover,
+.phero.banner .pacts .ibtn:hover, .phero.profile.withbanner .pacts .ibtn:hover { background: var(--glass2); color: var(--on); border-color: var(--glassb); }
