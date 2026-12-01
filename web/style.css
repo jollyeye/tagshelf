@@ -819,3 +819,7 @@ body.popup { --tabh: 0px; }
 .rdup .linkbtn:hover { text-decoration: underline; }
 .rdup .rwarn { color: #e5a03a; }
 .rules .chip.hit { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* plain banners (category and content pages) stay vertically centred while they shrink */
+.tagpage.shrinker > .phero.plain { display: flex; align-items: center; }
+.tagpage.shrinker > .phero.plain > .pinfo { flex: 1; min-width: 0; }

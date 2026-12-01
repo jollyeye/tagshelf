@@ -20,7 +20,7 @@ function tabInfo() {
     if (SH.view === 'tag' && SH.tag) return { name: SH.tag, icon: 'tag', color: tagColor(SH.tag) };
     if (SH.view === 'type' && SH.ctype && CT[SH.ctype]) return { name: CT[SH.ctype].many, icon: CT[SH.ctype].icon, color: CT[SH.ctype].color };
     if (SH.view === 'item' && SH.idata) { const it = SH.idata.item, c = CT[it.c]; return { name: it.n, icon: c ? c.icon : 'folder', color: c ? c.color : '' }; }
-    if (SH.view === 'cat') { const c = (S.categories || []).find((x) => x.id === SH.cat); return { name: c ? c.name : 'Uncategorized', icon: 'grid', color: c ? c.color : '#9aa5b8' }; }
+    if (SH.view === 'cat') { const c = (S.categories || []).find((x) => x.id === SH.cat); return { name: c ? c.name : 'Uncategorized', icon: 'tags', color: c ? c.color : '#9aa5b8' }; }
     return { name: 'Shelf', icon: 'home', color: '' };
   }
   if (isTagView()) { const t = S.path.slice(4); return { name: t, icon: 'tag', color: tagColor(t) }; }
@@ -35,7 +35,7 @@ function infoFromLoc(loc) {
   if (loc.view === 'tag') return { name: loc.tag, icon: 'tag', color: tagColor(loc.tag) };
   if (loc.view === 'type' && CT[loc.ctype]) return { name: CT[loc.ctype].many, icon: CT[loc.ctype].icon, color: CT[loc.ctype].color };
   if (loc.view === 'item') return { name: loc.name || baseName(loc.item), icon: loc.c && CT[loc.c] ? CT[loc.c].icon : 'folder', color: loc.c && CT[loc.c] ? CT[loc.c].color : '' };
-  if (loc.view === 'cat') { const c = (S.categories || []).find((x) => x.id === loc.cat); return { name: c ? c.name : 'Uncategorized', icon: 'grid', color: c ? c.color : '#9aa5b8' }; }
+  if (loc.view === 'cat') { const c = (S.categories || []).find((x) => x.id === loc.cat); return { name: c ? c.name : 'Uncategorized', icon: 'tags', color: c ? c.color : '#9aa5b8' }; }
   return { name: 'Shelf', icon: 'home', color: '' };
 }
 
