@@ -799,3 +799,14 @@ body.popup { --tabh: 0px; }
 .phero.banner .catchip:hover, .phero.profile.withbanner .catchip:hover,
 .phero.banner .pacts .btn:not(.primary):hover, .phero.profile.withbanner .pacts .btn:not(.primary):hover,
 .phero.banner .pacts .ibtn:hover, .phero.profile.withbanner .pacts .ibtn:hover { background: var(--glass2); color: var(--on); border-color: var(--glassb); }
+
+/* address box: folders you went to before */
+.addrpop { position: fixed; z-index: 85; background: var(--elev); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 14px 40px rgba(0,0,0,.4); padding: 4px; max-height: 60vh; overflow: auto; }
+.addrpop .arow { display: flex; align-items: center; gap: 8px; padding: 5px 6px 5px 9px; border-radius: 7px; cursor: default; color: var(--text); }
+.addrpop .arow .ico { color: #e3b341; flex: none; }
+.addrpop .arow .ap { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.addrpop .arow:hover, .addrpop .arow.on { background: var(--elev2); }
+.addrpop .arow.on { box-shadow: inset 2px 0 0 var(--accent); }
+.addrpop .ax { flex: none; width: 22px; height: 22px; border: 0; border-radius: 6px; background: none; color: var(--muted); display: grid; place-items: center; padding: 0; opacity: 0; }
+.addrpop .arow:hover .ax, .addrpop .arow.on .ax { opacity: 1; }
+.addrpop .ax:hover { background: var(--line); color: var(--text); }

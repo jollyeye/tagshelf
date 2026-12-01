@@ -14,7 +14,7 @@ const S = {
   clip: null, undo: [], tagClip: [], rightTab: 'tags', pending: 0,
 };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session'];
+const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session', 'addrHist'];
 // a second window keeps its place to itself: only the main window's tabs come back next time
 const WINDOW_OWN = ['session', 'lastPath', 'mode'];
 const saveSettingsSoon = debounce(() => {
@@ -93,6 +93,23 @@ const isTagView = (p = S.path) => typeof p === 'string' && p.startsWith('tag:');
 const showTagEverywhere = async (name) => { if (S.mode === 'shelf') await setMode('files', { noRefresh: true }); go('tag:' + name); };
 function listUrl(path) { return '/api/list?path=' + enc(path) + (S.sub ? '&sub=1' : '') + (S.hidden ? '&hidden=1' : ''); }
 
+// where you were in each folder (scroll and selection), so going back or up returns you there
+const PLACES = new Map();
+function rememberPlace() {
+  if (!S.path) return;
+  PLACES.delete(S.path);
+  PLACES.set(S.path, { scroll: $('#content').scrollTop, sel: [...S.sel].slice(0, 5000), anchor: S.anchor });
+  if (PLACES.size > 300) PLACES.delete(PLACES.keys().next().value);
+}
+// folders you went to, newest first: the address box offers them while you type
+function rememberAddress(p) {
+  if (!p || isTagView(p)) return;
+  const list = (S.addrHist || []).filter((x) => !samePathUI(x, p));
+  list.unshift(p);
+  S.addrHist = list.slice(0, 60);
+  saveSettingsSoon();
+}
+
 async function go(path, opt = {}) {
   if (!path) return;
   const seq = ++S.navSeq;
@@ -109,24 +126,30 @@ async function go(path, opt = {}) {
   if (seq !== S.navSeq) return;
   S.loading = false;
   const changedFolder = r.path !== S.path;
+  if (changedFolder) rememberPlace();
+  const place = changedFolder && opt.restore ? PLACES.get(r.path) : null;
   if (opt.push !== false && changedFolder) { S.hist = S.hist.slice(0, S.hi + 1); S.hist.push(r.path); S.hi = S.hist.length - 1; }
   S.path = r.path; S.parent = r.parent; S.entries = r.entries; S.truncated = r.truncated; S.offline = r.offline || 0; S.selfC = r.selfc || '';
   indexEntries();
   if (!opt.keepSel) { S.sel.clear(); S.anchor = null; }
-  if (opt.select) { for (const p of [].concat(opt.select)) if (S.byPath.has(p)) S.sel.add(p); S.anchor = [].concat(opt.select)[0]; }
+  if (place) { S.sel.clear(); for (const p of place.sel) if (S.byPath.has(p)) S.sel.add(p); S.anchor = S.byPath.has(place.anchor) ? place.anchor : null; }
+  else if (opt.select) { for (const p of [].concat(opt.select)) if (S.byPath.has(p)) S.sel.add(p); S.anchor = [].concat(opt.select)[0]; }
   if (changedFolder && !opt.keepFilter) { S.f = defaultFilter(); }
   recompute();
   if (r.relinked) toast(`${r.relinked} file${r.relinked > 1 ? 's' : ''} found again after being moved - tags restored`);
   if (S.lastPath !== r.path) { S.lastPath = r.path; saveSettingsSoon(); }
+  if (changedFolder) rememberAddress(r.path);
   renderAll();
-  if (changedFolder) { $('#content').scrollTop = 0; if (!isTagView(r.path)) revealInTree(r.path); }
-  if (opt.select) scrollToSelected();
+  if (changedFolder) { $('#content').scrollTop = place ? place.scroll : 0; if (!isTagView(r.path)) revealInTree(r.path); }
+  if (place) { const c = $('#content'); requestAnimationFrame(() => { c.scrollTop = place.scroll; }); }
+  else if (opt.select) scrollToSelected();
   if (typeof onFolderLoaded === 'function') onFolderLoaded();
   if (typeof tabsUpdate === 'function') tabsUpdate();
 }
-const goBack = () => { if (S.hi > 0) { S.hi--; go(S.hist[S.hi], { push: false }); } };
-const goForward = () => { if (S.hi < S.hist.length - 1) { S.hi++; go(S.hist[S.hi], { push: false }); } };
-const goUp = () => { if (S.parent) go(S.parent, { select: [S.path] }); };
+const goBack = () => { if (S.hi > 0) { S.hi--; go(S.hist[S.hi], { push: false, restore: true }); } };
+const goForward = () => { if (S.hi < S.hist.length - 1) { S.hi++; go(S.hist[S.hi], { push: false, restore: true }); } };
+// up: back to where you were in the parent, or else with the folder you came from selected
+const goUp = () => { if (S.parent) go(S.parent, PLACES.has(S.parent) ? { restore: true } : { select: [S.path] }); };
 
 async function refresh(opt = {}) {
   if (!S.path) return;

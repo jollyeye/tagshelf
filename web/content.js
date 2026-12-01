@@ -7,13 +7,19 @@ const CHUNK = 240;
 const isMedia = (e) => !e.d && (e.k === 'image' || e.k === 'video');
 const trashWord = () => (S.os === 'windows' ? 'Recycle Bin' : 'Trash');
 
+// F5: read the folder (and the folder tree) or the Shelf page again - never reloads the whole window
+function refreshView() {
+  if (S.mode === 'shelf') { shelfRefresh(); return; }
+  refresh(); NAV.kids.clear(); NAV.open.forEach((p) => loadKids(p, true).then(renderNav));
+}
 function renderAll() { renderNav(); renderTop(); renderFilterbar(); renderContent(); renderSide(); renderStatus(); }
 
 // ---------------------------------------------------------------- toolbar
 function segLabel(p, i) { return i === 0 ? (p.replace(/[\\/]+$/, '') || p) : baseName(p); }
 
 function crumbsEl() {
-  const box = h('div', { class: 'crumbs', onclick: (e) => { if (e.target === box || e.target.classList.contains('segs')) editAddress(); } });
+  const box = h('div', { class: 'crumbs', onclick: (e) => { if (e.target === box || e.target.classList.contains('segs')) editAddress(); },
+    oncontextmenu: (e) => { if (e.target.tagName === 'INPUT') return; e.preventDefault(); addressMenu(e.clientX, e.clientY); } });
   const segs = h('div', { class: 'segs' });
   if (isTagView()) {
     const t = S.path.slice(4);
@@ -23,7 +29,7 @@ function crumbsEl() {
   } else if (S.path) {
     ancestry(S.path).forEach((p, i, arr) => {
       if (i) segs.append(h('span', { class: 'sep' }, icon('chevR', 13)));
-      const b = h('button', { class: 'seg', title: p, onclick: () => go(p) }, segLabel(p, i));
+      const b = h('button', { class: 'seg', title: p, onclick: () => go(p, { restore: true }) }, segLabel(p, i));
       dropTarget(b, () => p);
       segs.append(b);
     });
@@ -31,20 +37,64 @@ function crumbsEl() {
   box.append(segs);
   return box;
 }
+function addressMenu(x, y) {
+  const n = (S.addrHist || []).length;
+  menu(x, y, [
+    { label: 'Copy address', icon: 'copy', disabled: !S.path || isTagView(), fn: async () => { toast((await copyText(S.path)) ? 'Address copied' : 'Could not copy'); } },
+    { label: 'Edit address', icon: 'edit', key: 'Ctrl+L', fn: editAddress },
+    '-',
+    { label: n ? `Delete history (${n})` : 'Delete history', icon: 'trash', disabled: !n, fn: () => { S.addrHist = []; saveSettingsSoon(); toast('Address history deleted'); } },
+  ]);
+}
+
+// typing a path: the folders you went to before drop down below, filtered by what you type
+// (↑ ↓ to pick, Enter to go, × or Shift+Delete removes one from the history)
 function editAddress() {
   const box = $('.crumbs');
   if (!box) return;
-  const inp = h('input', { type: 'text', value: S.path, spellcheck: 'false' });
-  let done = false;
+  const start = isTagView() ? '' : S.path;
+  const inp = h('input', { type: 'text', value: start, spellcheck: 'false', autocomplete: 'off' });
+  const pop = h('div', { class: 'addrpop' });
+  let done = false, hi = -1, shown = [], typed = start;
+  const place = () => { const r = box.getBoundingClientRect(); Object.assign(pop.style, { left: r.left + 'px', top: r.bottom + 3 + 'px', width: r.width + 'px' }); };
+  const draw = () => {
+    const q = typed.trim().toLowerCase();
+    const all = S.addrHist || [];
+    // nothing typed yet (or still the open folder): everything; otherwise what contains the text
+    shown = (!q || typed === start ? all : all.filter((p) => p.toLowerCase().includes(q))).slice(0, 14);
+    if (hi >= shown.length) hi = shown.length - 1;
+    pop.replaceChildren(...shown.map((p, k) => h('div', { class: 'arow' + (k === hi ? ' on' : ''), title: p,
+      onmousedown: (e) => { e.preventDefault(); if (e.target.closest('.ax')) return; inp.value = p; finish(true); } },
+    icon('folder', 15), h('span', { class: 'ap' }, p),
+    h('button', { class: 'ax', title: 'Remove from history', onmousedown: (e) => { e.preventDefault(); e.stopPropagation(); forget(p); } }, icon('x', 13)))));
+    pop.hidden = !shown.length;
+    place();
+  };
+  const forget = (p) => { S.addrHist = (S.addrHist || []).filter((x) => x !== p); saveSettingsSoon(); draw(); };
   const finish = (commit) => {
     if (done) return; done = true;
+    pop.remove(); removeEventListener('resize', place);
     const v = inp.value.trim();
     renderTop();
     if (commit && v && v !== S.path) go(v);
   };
-  inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); e.stopPropagation(); });
+  inp.addEventListener('input', () => { typed = inp.value; hi = -1; draw(); });
+  inp.addEventListener('keydown', (e) => {
+    e.stopPropagation();
+    if (e.key === 'Enter') { e.preventDefault(); finish(true); }
+    else if (e.key === 'Escape') { e.preventDefault(); if (hi >= 0) { hi = -1; inp.value = typed; draw(); } else finish(false); }
+    else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (!shown.length) return;
+      hi = e.key === 'ArrowDown' ? (hi + 1) % shown.length : (hi <= 0 ? shown.length - 1 : hi - 1);
+      inp.value = shown[hi]; draw();
+    } else if (e.key === 'Delete' && e.shiftKey && hi >= 0) { e.preventDefault(); const p = shown[hi]; inp.value = typed; forget(p); }
+  });
   inp.addEventListener('blur', () => finish(false));
   box.replaceChildren(inp);
+  document.body.append(pop);
+  addEventListener('resize', place);
+  draw();
   inp.focus(); inp.select();
 }
 
@@ -65,7 +115,7 @@ function renderTop() {
     h('button', { class: 'ibtn', title: 'Back (Alt+←)', disabled: S.hi <= 0, onclick: goBack }, icon('back', 18)),
     h('button', { class: 'ibtn', title: 'Forward (Alt+→)', disabled: S.hi >= S.hist.length - 1, onclick: goForward }, icon('forward', 18)),
     h('button', { class: 'ibtn', title: 'Up one level (Alt+↑)', disabled: !S.parent, onclick: goUp }, icon('up', 18)),
-    h('button', { class: 'ibtn', title: 'Refresh (F5)', onclick: () => { refresh(); NAV.kids.clear(); NAV.open.forEach((p) => loadKids(p, true).then(renderNav)); } }, icon('refresh', 17)),
+    h('button', { class: 'ibtn', title: 'Refresh (F5)', onclick: refreshView }, icon('refresh', 17)),
     crumbsEl(),
     h('div', { class: 'searchbox' }, icon('search', 15), search),
     sel(GROUPS, S.group, (v) => { S.group = v; saveSettingsSoon(); renderContent(); }, 'Group files'),
@@ -661,7 +711,6 @@ function initMarquee(c) {
 // ---------------------------------------------------------------- keyboard (called from main.js)
 function contentKey(e) {
   const k = e.key, ctrl = e.ctrlKey || e.metaKey;
-  if (k === 'F5') { refresh(); return true; }
   if (e.altKey && k === 'ArrowLeft') { goBack(); return true; }
   if (e.altKey && k === 'ArrowRight') { goForward(); return true; }
   if (e.altKey && k === 'ArrowUp') { goUp(); return true; }

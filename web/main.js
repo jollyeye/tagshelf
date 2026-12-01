@@ -46,6 +46,12 @@ async function aiBackground() {
 // ---------------------------------------------------------------- keyboard
 function onKey(e) {
   const t = e.target, typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable);
+  // F5 (and Ctrl+R, which would reload the window) refreshes what you're looking at, wherever the focus is
+  if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'r')) {
+    e.preventDefault();
+    if (!isModalOpen() && !viewerOpen() && !PL.open) refreshView();
+    return;
+  }
   if (!$('#menu').hidden && e.key === 'Escape') { closeMenu(); e.preventDefault(); return; }
   if (isModalOpen()) {
     if (e.key === 'Escape') { const b = $$('#modal .dlg-h .ibtn').pop(); if (b) b.click(); e.preventDefault(); }
