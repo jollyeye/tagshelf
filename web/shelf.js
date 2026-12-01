@@ -258,27 +258,60 @@ function renderShelf() {
   if (hero) {
     hero.prepend(back('hback'));
     const key = SH.view + ':' + (SH.view === 'cat' ? SH.cat : '') + ':' + (SH.tag || '') + ':' + (SH.ctype || '') + ':' + (SH.item || '');
-    if (SH.foldKey !== key) { SH.foldKey = key; SH.folded = false; }
-    if (SH.folded) body.classList.add('collapsed', 'notrans');
-    const sc = body.querySelector('.pscroll');
-    if (sc) sc.addEventListener('scroll', () => heroFold(body, hero, sc), { passive: true });
-    requestAnimationFrame(() => body.classList.remove('notrans'));
+    if (SH.foldKey !== key) { SH.foldKey = key; SH.folded = 0; }
   }
   root.replaceChildren(
     h('div', { class: 'sbody' + (paged ? ' tagview' : ''), tabindex: '-1', title: '' },
       paged ? body : h('div', {}, h('div', { class: 'sbar' }, back('sback'), search), body)));
+  const sc = hero && body.querySelector('.pscroll');
+  if (sc) heroShrinker(body, hero, sc);
   if (typeof tabsUpdate === 'function') tabsUpdate();
 }
 
-// fold the banner into a slim bar while the files below are scrolled (and only when there is enough
-// to scroll, so it can't flip back and forth)
-function heroFold(page, hero, sc) {
-  const folded = page.classList.contains('collapsed');
-  if (!folded && sc.scrollTop > 60 && sc.scrollHeight - sc.clientHeight > 140 + Math.max(0, hero.offsetHeight - 56)) {
-    page.classList.add('collapsed'); SH.folded = true;
-  } else if (folded && sc.scrollTop < 4) {
-    page.classList.remove('collapsed'); SH.folded = false;
-  }
+// The banner shrinks as you scroll down, as far as you scroll, down to a slim bar (and grows back
+// when you scroll up at the top). Scrolling first goes into the banner and only then into the files,
+// so short pages can't bounce: the files never have to scroll for the banner to shrink.
+const HERO_MIN = 56;
+function heroShrinker(page, hero, sc) {
+  page.classList.add('shrinker');
+  const full = hero.offsetHeight;
+  const room = Math.max(0, full - HERO_MIN);
+  if (room < 8) return;
+  const info = hero.querySelector('.pinfo');
+  const oneLine = Math.min(full - 4, (info ? info.offsetHeight : 80) + 6); // below this the info goes on one line
+  let cur = -1;
+  const set = (v, anim) => {
+    v = Math.max(0, Math.min(room, Math.round(v)));
+    if (v === cur) return;
+    cur = v; SH.folded = v;
+    const hh = full - v;
+    page.classList.toggle('anim', !!anim);
+    hero.style.height = hh + 'px';
+    hero.style.setProperty('--heroh', hh + 'px');
+    page.classList.toggle('collapsed', hh < oneLine);
+    page.classList.toggle('shrunk', v > 0);
+  };
+  set(Math.min(SH.folded || 0, room));
+  const px = (e) => e.deltaY * (e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? sc.clientHeight : 1);
+  sc.addEventListener('wheel', (e) => {
+    if (e.ctrlKey || !e.deltaY) return;
+    const d = px(e);
+    if (d > 0 && cur < room) { e.preventDefault(); set(cur + d, true); }
+    else if (d < 0 && sc.scrollTop <= 0 && cur > 0) { e.preventDefault(); set(cur + d, true); }
+  }, { passive: false });
+  // the scrollbar, keys, a touch screen: whatever scrolled before the banner was small goes into the banner
+  // (the files stay exactly where they are on screen)
+  sc.addEventListener('scroll', () => {
+    if (sc.scrollTop > 0 && cur < room) {
+      const t = Math.min(room - cur, sc.scrollTop);
+      set(cur + t);
+      sc.scrollTop -= t;
+    }
+  }, { passive: true });
+  sc.addEventListener('keydown', (e) => {
+    if (sc.scrollTop > 0 || cur <= 0) return;
+    if (e.key === 'ArrowUp' || e.key === 'PageUp' || e.key === 'Home') set(e.key === 'ArrowUp' ? cur - 40 : 0, true);
+  });
 }
 
 // ---------------------------------------------------------------- chosen icons and banners

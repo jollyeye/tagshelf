@@ -46,7 +46,7 @@ function tabSnap() {
     mode: S.mode,
     files: { path: S.path, hist: S.hist.slice(-30), hi: Math.min(S.hi, 29), sel: [...S.sel], scroll: $('#content').scrollTop, f: clone(S.f) },
     shelf: { view: SH.view, cat: SH.cat, tag: SH.tag, tab: SH.tab, ctype: SH.ctype, item: SH.item, hist: SH.hist.slice(-30), pf: clone(SH.pf), q: SH.q || '',
-      scroll: sb ? sb.scrollTop : 0, folded: !!SH.folded, foldKey: SH.foldKey || '' },
+      scroll: sb ? sb.scrollTop : 0, folded: SH.folded || 0, foldKey: SH.foldKey || '' },
   };
 }
 // a new tab for a place ({mode:'files', path} or {mode:'shelf', view, tag|cat|ctype|item}), keeping the
@@ -71,7 +71,7 @@ async function tabApply(s) {
     Object.assign(SH, { view: sh.view || 'home', cat: sh.cat || '', tag: sh.tag || '', tab: sh.tab || 'all', ctype: sh.ctype || '', item: sh.item || '', q: sh.q || '' });
     SH.hist = (sh.hist || []).slice();
     if (sh.pf) SH.pf = clone(sh.pf);
-    SH.folded = !!sh.folded; SH.foldKey = sh.foldKey || '';
+    SH.folded = +sh.folded || 0; SH.foldKey = sh.foldKey || '';
     if (s.mode === 'shelf') {
       S.mode = 'shelf'; document.body.classList.add('mode-shelf'); closeMenu(); renderNav();
       if (SH.view === 'tag' && SH.tag) await openTagPage(SH.tag, { push: false, tab: SH.tab, keepFilter: true });

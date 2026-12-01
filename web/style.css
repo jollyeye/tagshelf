@@ -716,17 +716,21 @@ body:has(#player) #toast { bottom: 120px; pointer-events: none; }
 .tagpage > .phero.profile { padding-left: 62px; }
 .tagpage > .phero.profile .pinfo { padding-left: 20px; }
 /* folding */
-.tagpage > .phero, .tagpage > .phero .poster, .tagpage > .phero .hlogo, .tagpage > .phero h1, .tagpage > .phero .ctbig { transition: height .22s ease, width .22s ease, font-size .22s ease, padding .22s ease; }
-.tagpage.notrans > .phero, .tagpage.notrans > .phero * { transition: none !important; }
-.tagpage.collapsed > .phero { height: 56px !important; min-height: 0 !important; padding-top: 0 !important; padding-bottom: 0 !important; align-items: center !important; border-bottom: 1px solid var(--line); }
+/* the banner follows the scrolling (its height is set as you scroll); the one-line layout fades in near the end */
+.tagpage.shrinker > .phero { overflow: hidden; min-height: 0 !important; }
+.tagpage.shrinker.anim > .phero { transition: height .12s ease-out; }
+.tagpage > .phero h1, .tagpage > .phero .ctbig { transition: width .18s ease, height .18s ease, font-size .18s ease; }
+.tagpage.shrunk > .phero { border-bottom: 1px solid var(--line); }
+.tagpage.collapsed > .phero { padding-top: 0 !important; padding-bottom: 0 !important; align-items: center !important; }
 .tagpage.collapsed > .phero .hback { top: 10px; }
 .tagpage.collapsed > .phero .pinfo { flex-wrap: nowrap; padding-top: 0; padding-bottom: 0; gap: 12px; }
 .tagpage.collapsed > .phero.profile .pinfo { padding-left: 12px; }
 .tagpage.collapsed > .phero .pname { flex-wrap: nowrap; gap: 10px; overflow: hidden; }
 .tagpage.collapsed > .phero h1 { font-size: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tagpage.collapsed > .phero .pstats { flex-basis: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; }
-.tagpage.collapsed > .phero .poster { height: 42px !important; width: 28px !important; border-radius: 6px; box-shadow: none; }
-.tagpage.collapsed > .phero .hlogo { height: 38px !important; max-height: 38px; }
+.tagpage.collapsed > .phero .poster { height: max(42px, calc(var(--heroh) - 14px)) !important; width: auto !important; border-radius: 6px; box-shadow: none; }
+.tagpage.collapsed > .phero .hlogo { height: max(38px, calc(var(--heroh) - 18px)) !important; max-height: 38px; }
+.tagpage.shrinker > .phero.profile .poster { height: max(42px, calc(var(--heroh) - 28px)); }
 .tagpage.collapsed > .phero .ctbig { width: 34px; height: 34px; border-radius: 9px; }
 .tagpage.collapsed > .phero .ctbig svg { width: 20px; height: 20px; }
 .tagpage.collapsed > .phero .chips { display: none; }
