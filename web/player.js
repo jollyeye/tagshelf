@@ -405,6 +405,20 @@ function plChapter(d) {
   }
 }
 
+// a short message inside the player (the window's own messages can't show over full screen)
+let plNoteT = 0;
+function plNote(msg, err) {
+  if (!PL.open || !PL.el) return;
+  let n = PL.el.querySelector('.plnote');
+  if (!n) { n = h('div', { class: 'plnote' }); PL.el.append(n); }
+  n.className = 'plnote' + (err ? ' err' : '');
+  n.replaceChildren(icon(err ? 'x' : 'check', 15), h('span', {}, msg));
+  n.hidden = false;
+  clearTimeout(plNoteT);
+  plNoteT = setTimeout(() => { n.hidden = true; }, err ? 6000 : 3000);
+  const t = $('#toast'); if (t) t.hidden = true; // the player shows it
+}
+
 // right-click on the picture: use what is on screen as the scene's / story's preview
 function plMenu(x, y) {
   const it = PL.items[PL.i], d = PL.data;

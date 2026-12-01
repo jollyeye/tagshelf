@@ -91,10 +91,32 @@ function ctypeMenuItems(es, x, y) {
 
 // ---------------------------------------------------------------- chosen previews (scenes, stories and series)
 async function setItemCover(p, image) {
-  try { await api('/api/folder/cover', { Folder: p, Image: image }); } catch (e) { fail(e); return; }
+  try { await api('/api/folder/cover', { Folder: p, Image: image }); } catch (e) { fail(e); if (typeof plNote === 'function') plNote(e.message || String(e), true); return; }
+  const k = /\.(mp4|m4v|webm|mkv|mov|avi|wmv)$/i.test(image) ? 'video' : 'image';
+  coverChanged(p, image ? { p: image, k, x: (image.match(/\.[^.\\/]+$/) || [''])[0], m: Math.floor(Date.now() / 1000) } : null);
+  const msg = image ? 'Preview set' : 'Preview is automatic again';
+  toast(msg); if (typeof plNote === 'function') plNote(msg);
+}
+
+// A chosen preview shows at once everywhere: the Shelf tiles and page on screen are patched (and keep
+// it when they are drawn again), and Files draws its tiles again when you go back to it.
+const COVER_SET = new Map(); // path -> picture chosen in this session (null: automatic again)
+const coverOverride = (it) => (it && COVER_SET.has(it.p) ? COVER_SET.get(it.p) : undefined);
+function coverChanged(p, pic) {
+  if (pic) COVER_SET.set(p, pic); else COVER_SET.delete(p);
   if (typeof COVERS !== 'undefined') COVERS.delete(p);
-  toast(image ? 'Preview set' : 'Preview is automatic again');
-  if (S.mode === 'shelf') shelfRefresh(); else renderContent();
+  S.coversDirty = true;
+  SH.home = null;
+  if (S.mode === 'files') { S.coversDirty = false; renderContent(); }
+  if (pic) {
+    for (const t of document.querySelectorAll('#shelf .stile[data-p]')) {
+      if (t.dataset.p !== p) continue;
+      const old = t.querySelector('.cc');
+      const cell = coverCell({ ...pic, big: (S.shelfSize || 190) * (window.devicePixelRatio || 1) > 300 }, pic.k === 'video');
+      if (old) old.replaceWith(cell); else t.prepend(cell);
+    }
+  }
+  if (S.mode === 'shelf') shelfRefreshSoon();
 }
 
 // pick a picture or video from inside the folder (and its subfolders), or next to a single file
@@ -166,14 +188,17 @@ function frameBlob(video) {
   });
 }
 async function useFrameAsPreview(video, target, name) {
+  let image;
   try {
     const blob = await frameBlob(video);
     const r = await fetch('/api/cover/frame?p=' + enc(target), { method: 'POST', headers: { 'X-TagShelf': '1', 'Content-Type': 'image/jpeg' }, body: blob });
-    if (!r.ok) { let j = null; try { j = await r.json(); } catch (e) { /* text */ } throw new Error((j && j.error) || 'Could not save the frame'); }
-  } catch (e) { fail(e); return; }
-  if (typeof COVERS !== 'undefined') COVERS.delete(target);
-  toast(`This frame is now the preview of “${name}”`);
-  if (S.mode === 'shelf') shelfRefreshSoon(); else SH.home = null;
+    let j = null; try { j = await r.json(); } catch (e) { /* text */ }
+    if (!r.ok) throw new Error((j && j.error) || 'Could not save the frame');
+    image = j && j.image;
+  } catch (e) { fail(e); if (typeof plNote === 'function') plNote(e.message || String(e), true); return; }
+  coverChanged(target, image ? { p: image, k: 'image', x: '.jpg', m: Math.floor(Date.now() / 1000) } : null);
+  const msg = `This frame is now the preview of “${name}”`;
+  toast(msg); if (typeof plNote === 'function') plNote(msg);
 }
 
 // ---------------------------------------------------------------- games

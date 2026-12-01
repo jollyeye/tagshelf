@@ -823,3 +823,9 @@ body.popup { --tabh: 0px; }
 /* plain banners (category and content pages) stay vertically centred while they shrink */
 .tagpage.shrinker > .phero.plain { display: flex; align-items: center; }
 .tagpage.shrinker > .phero.plain > .pinfo { flex: 1; min-width: 0; }
+
+/* a message inside the player (also in full screen) */
+#player .plnote { position: absolute; left: 50%; top: 64px; transform: translateX(-50%); z-index: 5; display: flex; align-items: center; gap: 8px; padding: 9px 16px; border-radius: 12px; background: rgba(20, 24, 32, .86); color: #fff; border: 1px solid rgba(255,255,255,.16); backdrop-filter: blur(8px); font-size: 13.5px; box-shadow: 0 10px 30px rgba(0,0,0,.45); pointer-events: none; }
+#player .plnote .ico { color: #48d597; }
+#player .plnote.err .ico { color: #ff6b6b; }
+#player .plnote[hidden] { display: none; }

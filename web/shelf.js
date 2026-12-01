@@ -36,6 +36,7 @@ async function setMode(m, opt = {}) {
     else await shelfLoad(SH.view === 'home' || !SH.home);
   } else {
     renderNav();
+    if (S.coversDirty) { S.coversDirty = false; renderContent(); } // a preview was chosen in the Shelf
     if (changed && !opt.noRefresh) refresh({ silent: true });
     $('#content').focus({ preventScroll: true });
     tabsUpdate();
@@ -1090,7 +1091,8 @@ function itemMenu(x, y, it) {
 const CT_FOLDER = { label: 'Folder', many: 'Folders', icon: 'folder', color: '#7d8597' };
 function itemTile(it, look, opt = {}) {
   const c = CT[it.c] || CT_FOLDER;
-  const pic = it.cover ? coverCell({ ...it.cover, big: (S.shelfSize || 190) * (window.devicePixelRatio || 1) > 300 }, it.cover.k === 'video')
+  const cov = coverOverride(it) === undefined ? it.cover : coverOverride(it);
+  const pic = cov ? coverCell({ ...cov, big: (S.shelfSize || 190) * (window.devicePixelRatio || 1) > 300 }, cov.k === 'video')
     : h('div', { class: 'cc' }, h('div', { class: 'cc-ico' }, icon(it.d ? c.icon : 'file', 34), it.d ? null : h('em', {}, (it.x || '').replace('.', '').toUpperCase())));
   const playable = !!it.c && (it.c === 'game' || (it.c !== 'series' && (it.d || it.k === 'image' || it.k === 'video')));
   const loc = itemLoc(it);
@@ -1170,7 +1172,8 @@ function itemPageEl() {
   const r = SH.idata;
   if (!r) return h('div', { class: 'empty' }, 'Loading…');
   const it = r.item, c = CT[it.c] || CT.series;
-  const poster = h('div', { class: 'poster' }, it.cover ? heroPic(it.cover) : h('div', { class: 'cc-ico' }, icon(c.icon, 40)));
+  const cov = coverOverride(it) === undefined ? it.cover : coverOverride(it);
+  const poster = h('div', { class: 'poster' }, cov ? heroPic(cov) : h('div', { class: 'cc-ico' }, icon(c.icon, 40)));
   const playable = it.c !== 'series' && (it.d || it.k === 'image' || it.k === 'video');
   const info = h('div', { class: 'pinfo' }, h('div', { class: 'pname' }, h('h1', {}, it.n), h('span', { class: 'ctb', style: { '--ct': c.color } }, icon(c.icon, 12), h('span', {}, c.label)),
     h('div', { class: 'pstats', title: (it.paths || [it.p]).join('\n') }, [itemSub(it), it.parent ? 'in ' + it.parent.n : null].filter(Boolean).join(' · ')),
