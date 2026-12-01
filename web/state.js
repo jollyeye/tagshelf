@@ -14,7 +14,7 @@ const S = {
   clip: null, undo: [], tagClip: [], rightTab: 'tags', pending: 0,
 };
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
-const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'partSort', 'partDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session', 'addrHist'];
+const SAVED = ['mode', 'shelfSize', 'cardSize', 'pageLayouts', 'imgSecs', 'tabSort', 'tabSortOnly', 'tabDesc', 'pageSort', 'pageDesc', 'partSort', 'partDesc', 'catSort', 'catDesc', 'folderPrev', 'group', 'view', 'size', 'fit', 'theme', 'sort', 'desc', 'dirsFirst', 'dbl', 'tagShow', 'ai', 'confirmDelete', 'hidden', 'welcomed', 'bgAsked', 'lastPath', 'navw', 'sidew', 'rightTab', 'session', 'addrHist', 'unpackDelete'];
 // a second window keeps its place to itself: only the main window's tabs come back next time
 const WINDOW_OWN = ['session', 'lastPath', 'mode'];
 const saveSettingsSoon = debounce(() => {

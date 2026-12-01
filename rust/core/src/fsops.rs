@@ -478,7 +478,28 @@ pub struct FlattenResult {
 
 /// Moves every file inside `dir` (and inside all its subfolders) into `dest`, then removes the folders
 /// that ended up empty, `dir` included. Names that clash get " (2)"; tags and marks follow the files.
-pub fn flatten(lib: &'static Library, dir: &str, dest: &str) -> ApiResult<FlattenResult> {
+/// What "Unpack" would move: the files inside `dir` at any depth, and its subfolders.
+pub fn count_inside(dir: &str) -> ApiResult<(usize, usize)> {
+    if !fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
+        return bad("this folder no longer exists");
+    }
+    let (mut files, mut dirs) = (0usize, 0usize);
+    let mut todo = vec![dir.to_string()];
+    while let Some(d) = todo.pop() {
+        let Ok(rd) = fs::read_dir(&d) else { continue };
+        for e in rd.flatten() {
+            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+                dirs += 1;
+                todo.push(e.path().to_string_lossy().into_owned());
+            } else {
+                files += 1;
+            }
+        }
+    }
+    Ok((files, dirs))
+}
+
+pub fn flatten(lib: &'static Library, dir: &str, dest: &str, remove_dirs: bool) -> ApiResult<FlattenResult> {
     if !fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
         return bad("this folder no longer exists");
     }
@@ -506,6 +527,9 @@ pub fn flatten(lib: &'static Library, dir: &str, dest: &str) -> ApiResult<Flatte
     dirs.push(dir.to_string());
     let moved = move_entries(lib, &files, dest);
     let mut res = FlattenResult { done: moved.done, removed: vec![], errors: moved.errors };
+    if !remove_dirs {
+        return Ok(res);
+    }
     for d in dirs {
         if fs::remove_dir(&d).is_ok() {
             res.removed.push(d);

@@ -226,8 +226,9 @@ impl Server {
                 Ok(json!({"restored": restored, "errors": errors}))
             }
             ("POST", "/api/flatten") => clean_abs(&args.str("Dest"))
-                .and_then(|d| fsops::flatten(self.lib, &args.str("Path"), &d))
+                .and_then(|d| fsops::flatten(self.lib, &args.str("Path"), &d, !args.bool("Keep")))
                 .map(|r| serde_json::to_value(r).unwrap()),
+            ("POST", "/api/flatten/count") => fsops::count_inside(&args.str("Path")).map(|(f, d)| json!({"files": f, "folders": d})),
             ("POST", "/api/moveback") => {
                 let pairs: Vec<Pair> = serde_json::from_value(args.0.get("Pairs").cloned().unwrap_or_default()).unwrap_or_default();
                 // folders to make again first (empty ones a "move content here" removed)

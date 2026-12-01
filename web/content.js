@@ -453,13 +453,35 @@ async function moveBack(done, dirs, also) {
   afterFsDirs([...(also || []), ...done.map((d) => dirOf(d.from)), ...dirs.map(dirOf)]);
 }
 
-// "Move all content here": the files inside a folder, at any depth, come up into `dest` (normally the
-// folder you are in); the folders left empty are removed. Undo puts every file and folder back.
+// "Unpack": the files inside a folder, at any depth, come out into `dest` (the folder you are in, or the
+// parent in the folder tree). It asks first, with the counts; "Delete also the folder" (remembered)
+// removes the folders left empty. Undo puts every file and folder back.
+function askUnpack(folder, dest, n) {
+  return new Promise((resolve) => {
+    let done = false, del = S.unpackDelete !== false;
+    const fs = `${n.files} file${n.files === 1 ? '' : 's'}`, ds = `${n.folders} subfolder${n.folders === 1 ? '' : 's'}`;
+    const body = h('div', { class: 'unpack-ask' },
+      h('p', {}, n.files ? `Move ${fs} from “${baseName(folder)}”${n.folders ? ` and its ${ds}` : ''} into “${baseName(dest) || dest}”?` : `“${baseName(folder)}” has no files${n.folders ? ` (only ${ds})` : ''}.`),
+      n.files ? h('p', { class: 'hint' }, 'Files with the same name as one already there get “ (2)”. Tags and ratings go with them. You can undo it (Ctrl+Z).') : null,
+      h('label', { class: 'chk', style: { marginTop: '12px' } }, h('input', { type: 'checkbox', checked: del, onchange: (e) => { del = e.target.checked; } }),
+        h('span', {}, 'Delete also the folder: ', h('b', {}, baseName(folder)), n.folders ? ` (and its ${n.folders === 1 ? 'subfolder' : 'subfolders'}, once empty)` : '')));
+    const m = modal('Unpack folder', body, [{ label: 'Cancel' }, { label: 'Unpack', primary: true, fn: () => {
+      done = true;
+      if (S.unpackDelete !== del) { S.unpackDelete = del; saveSettingsSoon(); }
+      resolve({ del });
+    } }], { onclose: () => { if (!done) resolve(null); } });
+    setTimeout(() => { const b = $('.dlg-f .btn:last-child', m.el); if (b) b.focus(); }, 30);
+  });
+}
 async function moveContentUp(folder, dest) {
+  let cnt;
+  try { cnt = await api('/api/flatten/count', { Path: folder }); } catch (e) { fail(e); return; }
+  const ans = await askUnpack(folder, dest, cnt);
+  if (!ans) return;
   let r;
-  try { r = await api('/api/flatten', { Path: folder, Dest: dest }); } catch (e) { fail(e); return; }
+  try { r = await api('/api/flatten', { Path: folder, Dest: dest, Keep: !ans.del }); } catch (e) { fail(e); return; }
   const done = r.done || [], removed = r.removed || [];
-  if (done.length || removed.length) pushUndo('move content', () => moveBack(done, removed.slice().reverse(), [dest]));
+  if (done.length || removed.length) pushUndo('unpack', () => moveBack(done, removed.slice().reverse(), [dest]));
   const n = done.length;
   const msg = r.errors && r.errors.length ? r.errors[0] + (r.errors.length > 1 ? ` (and ${r.errors.length - 1} more)` : '')
     : n ? `Moved ${n} file${n === 1 ? '' : 's'} out of “${baseName(folder)}”` + (removed.length ? ` · removed ${removed.length} empty folder${removed.length === 1 ? '' : 's'}` : '')
@@ -622,7 +644,7 @@ function entryMenu(x, y) {
     '-',
     { label: 'Cut', icon: 'cut', key: 'Ctrl+X', fn: () => copySel(true) },
     { label: 'Move into new folder…', icon: 'newfolder', fn: () => moveIntoNewFolder(es) },
-    one && one.d && !isTagView() ? { label: 'Move all content here', icon: 'up', title: 'Every file inside this folder and its subfolders moves into this folder; the folders left empty are removed', fn: () => moveContentUp(one.p, S.path) } : null,
+    one && one.d && !isTagView() ? { label: 'Unpack in current folder', icon: 'up', title: 'Every file inside this folder (and its subfolders) comes out into the folder you are in', fn: () => moveContentUp(one.p, S.path) } : null,
     { label: 'Copy', icon: 'copy', key: 'Ctrl+C', fn: () => copySel(false) },
     { label: one && one.d ? 'Paste into folder' : 'Paste', icon: 'paste', key: 'Ctrl+V', disabled: !S.clip, fn: () => pasteHere(one && one.d ? one.p : S.path) },
     '-',
