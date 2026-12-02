@@ -100,7 +100,7 @@ function treeMenu(e, node) {
     '-',
     { label: pinned ? 'Unpin from quick access' : 'Pin to quick access', icon: 'pin', fn: () => pinFolder(node.path, !pinned) },
     { label: 'New folder here…', icon: 'newfolder', fn: () => newFolderIn(node.path) },
-    dirOf(node.path) && !samePathUI(dirOf(node.path), node.path) ? { label: `Unpack in “${baseName(dirOf(node.path)) || dirOf(node.path)}”`, icon: 'up', title: 'Every file inside this folder (and its subfolders) comes out into its parent folder', fn: () => moveContentUp(node.path, dirOf(node.path)) } : null,
+    dirOf(node.path) && !samePathUI(dirOf(node.path), node.path) ? { label: `Unpack in “${baseName(dirOf(node.path)) || dirOf(node.path)}”`, icon: 'up', title: 'What is inside this folder (files and subfolders) comes out into its parent folder', fn: () => moveContentUp(node.path, dirOf(node.path)) } : null,
     { label: 'Refresh', icon: 'refresh', fn: () => invalidateTree(node.path) },
   ]);
 }

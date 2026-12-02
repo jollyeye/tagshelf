@@ -478,62 +478,38 @@ pub struct FlattenResult {
 
 /// Moves every file inside `dir` (and inside all its subfolders) into `dest`, then removes the folders
 /// that ended up empty, `dir` included. Names that clash get " (2)"; tags and marks follow the files.
-/// What "Unpack" would move: the files inside `dir` at any depth, and its subfolders.
+/// What "Unpack" would move: the files and folders directly inside `dir`.
 pub fn count_inside(dir: &str) -> ApiResult<(usize, usize)> {
     if !fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
         return bad("this folder no longer exists");
     }
     let (mut files, mut dirs) = (0usize, 0usize);
-    let mut todo = vec![dir.to_string()];
-    while let Some(d) = todo.pop() {
-        let Ok(rd) = fs::read_dir(&d) else { continue };
-        for e in rd.flatten() {
-            if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
-                dirs += 1;
-                todo.push(e.path().to_string_lossy().into_owned());
-            } else {
-                files += 1;
-            }
+    for e in fs::read_dir(dir)?.flatten() {
+        if e.file_type().map(|t| t.is_dir()).unwrap_or(false) {
+            dirs += 1;
+        } else {
+            files += 1;
         }
     }
     Ok((files, dirs))
 }
 
-pub fn flatten(lib: &'static Library, dir: &str, dest: &str, remove_dirs: bool) -> ApiResult<FlattenResult> {
+/// "Unpack": moves what is directly inside `dir` (files and subfolders, which keep their content)
+/// into `dest`, then removes `dir` if asked and it is empty. Names that clash get " (2)"; tags and
+/// marks follow.
+pub fn flatten(lib: &'static Library, dir: &str, dest: &str, remove_dir: bool) -> ApiResult<FlattenResult> {
     if !fs::metadata(dir).map(|m| m.is_dir()).unwrap_or(false) {
         return bad("this folder no longer exists");
     }
     if under_root(dest, dir) {
         return bad("can't move a folder's content into itself");
     }
-    fn walk(d: &str, files: &mut Vec<String>, dirs: &mut Vec<String>) {
-        let Ok(rd) = fs::read_dir(d) else { return };
-        let mut kids: Vec<(String, bool)> = rd
-            .flatten()
-            .map(|e| (e.path().to_string_lossy().into_owned(), e.file_type().map(|t| t.is_dir()).unwrap_or(false)))
-            .collect();
-        kids.sort_by(|a, b| natural_cmp(&lower(&a.0), &lower(&b.0)));
-        for (p, is_dir) in kids {
-            if is_dir {
-                walk(&p, files, dirs);
-                dirs.push(p);
-            } else {
-                files.push(p);
-            }
-        }
-    }
-    let (mut files, mut dirs) = (vec![], vec![]);
-    walk(dir, &mut files, &mut dirs);
-    dirs.push(dir.to_string());
-    let moved = move_entries(lib, &files, dest);
+    let mut kids: Vec<String> = fs::read_dir(dir)?.flatten().map(|e| e.path().to_string_lossy().into_owned()).collect();
+    kids.sort_by(|a, b| natural_cmp(&lower(a), &lower(b)));
+    let moved = move_entries(lib, &kids, dest);
     let mut res = FlattenResult { done: moved.done, removed: vec![], errors: moved.errors };
-    if !remove_dirs {
-        return Ok(res);
-    }
-    for d in dirs {
-        if fs::remove_dir(&d).is_ok() {
-            res.removed.push(d);
-        }
+    if remove_dir && fs::remove_dir(dir).is_ok() {
+        res.removed.push(dir.to_string());
     }
     Ok(res)
 }
